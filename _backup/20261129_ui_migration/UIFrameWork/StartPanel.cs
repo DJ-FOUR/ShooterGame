@@ -6,7 +6,7 @@ using UnityEngine;
 /// </summary>
 public class StartPanel : BasePanel
 {
-    static readonly string path = "test";
+    static readonly string path = "white";
 
     public static UIType startPanel = new UIType(path);
     public StartPanel() : base(startPanel) { }

@@ -1,55 +1,55 @@
-﻿using System.Collections;
-using System.Collections.Generic;
-using System.ComponentModel.Design;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 通过字典存储所有UI信息缓存，并可以创建或者销毁UI。避免多次加载UI和关闭UI造成的性能开销
+/// 负责面板实例的创建、缓存与隐藏。
+/// 只认 UIType 和 GameObject，不关心具体是哪个面板。
 /// </summary>
 public class UIManager
 {
-    /// <summary>
-    /// 存储所有UI信息的字典，每一个UI信息都会对应一个GameObject
-    /// </summary>
-    private Dictionary<UIType, GameObject> dicUI;
+    // 用路径字符串当键：UIType 是普通类，直接当键会因为"每次 new 都是不同对象"而失效
+    private readonly Dictionary<string, GameObject> dicUI =
+        new Dictionary<string, GameObject>();
 
-    public UIManager()
+    private readonly Transform parent;   // 面板统一挂到 GlobalCanvas 下
+    // 输入父节点得到生成的UI所在哪个画布下
+    public UIManager(Transform parent)
     {
-        dicUI = new Dictionary<UIType, GameObject>();
+        this.parent = parent;
     }
-    /// <summary>
-    /// 获取一个UI对象
-    /// </summary>
-    /// <param name="type"></param>
-    /// <returns></returns>
+
+    /// <summary>取或建：缓存命中就复用，否则加载并实例化</summary>
     public GameObject GetSingleUI(UIType type)
     {
-
-        GameObject parent = GameObject.Find("Canvas");
-        if (!parent)
+        if (parent == null)
         {
-            Debug.Log("Canvas不存在，请仔细查找有无这个对象");
+            Debug.LogError("UIManager 的父节点为空，请检查 GameRoot 的 canvasRoot");
             return null;
         }
-        if (dicUI.ContainsKey(type))
+
+        if (dicUI.TryGetValue(type.Path, out GameObject cached) && cached != null)
         {
-            return dicUI[type];
+            cached.SetActive(true);
+            return cached;
         }
-        GameObject ui = GameObject.Instantiate(Resources.Load<GameObject>(type.Path), parent.transform);
-        ui.name = type.Name;
-        
-        dicUI[type] = ui;
-        return ui;
+
+        GameObject prefab = Resources.Load<GameObject>(type.Path);
+        if (prefab == null)
+        {
+            Debug.LogError("找不到 UI 预制体：" + type.Path);
+            return null;
+        }
+
+        GameObject go = Object.Instantiate(prefab, parent);
+        go.name = type.Name;
+
+        dicUI[type.Path] = go;   // 写入缓存，下次直接复用
+        return go;
     }
-    /// <summary>
-    /// 销毁一个UI对象
-    /// </summary>
-    /// <param name="type"></param>
-    public void DestoryUI(UIType type)
+
+    /// <summary>关闭面板时隐藏（不销毁，保留缓存）</summary>
+    public void Hide(GameObject go)
     {
-        if (dicUI.ContainsKey(type)) {
-            DestoryUI(type);
-            dicUI.Remove(type);
-        }
+        if (go != null) go.SetActive(false);
     }
 }
