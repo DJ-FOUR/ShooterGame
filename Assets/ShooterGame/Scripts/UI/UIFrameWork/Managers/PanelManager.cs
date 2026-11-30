@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -52,7 +52,7 @@ public class PanelManager
         ApplyPause();
     }
 
-    /// <summary>出栈：退出栈顶，隐藏视图，恢复新的栈顶</summary>
+    /// <summary>出栈：退出栈顶，关闭视图，恢复新的栈顶</summary>
     public void Pop()
     {
         if (stackPanel.Count == 0) return;
@@ -60,7 +60,7 @@ public class PanelManager
         BasePanel top = stackPanel.Peek();
 
         top.OnExit();
-        ui.Hide(top.Root);
+        CloseView(top);
         stackPanel.Pop();
 
         if (stackPanel.Count > 0)
@@ -69,10 +69,29 @@ public class PanelManager
         ApplyPause();
     }
 
-    /// <summary>清空所有面板（切场景前调用）</summary>
+    /// <summary>
+    /// 清空所有面板（切场景时调用）。
+    /// 场景专属面板销毁实例，全局面板只隐藏保留缓存。
+    /// </summary>
     public void PopAll()
     {
-        while (stackPanel.Count > 0) Pop();
+        while (stackPanel.Count > 0)
+        {
+            BasePanel top = stackPanel.Pop();
+            top.OnExit();
+            CloseView(top);
+        }
+
+        ApplyPause();
+    }
+
+    /// <summary>按面板类型关闭视图：场景专属销毁实例，全局面板隐藏复用</summary>
+    private void CloseView(BasePanel panel)
+    {
+        if (panel.Root == null) return;
+
+        if (panel.IsSceneScoped) ui.Destroy(panel.Root);
+        else ui.Hide(panel.Root);
     }
 
     /// <summary>只有"在游戏场景 + 有面板"才暂停</summary>

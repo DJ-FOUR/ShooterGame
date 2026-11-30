@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 /// <summary>
 /// 所有 UI 面板的逻辑基类，是 UI 面板的抽象概念。
@@ -11,6 +11,15 @@ public abstract class BasePanel
 
     /// <summary>实例化出来的视图对象（由管理器绑定）</summary>
     public GameObject Root { get; private set; }
+
+    /// <summary>
+    /// 是否场景专属面板。
+    /// true  ：关闭或切场景时直接销毁视图实例并清出缓存，适合只服务单个场景的局部面板；
+    /// false ：只 SetActive(false)，实例留在缓存里，下次打开秒开，适合设置、确认框这类全局面板。
+    /// 子类可在构造函数里设置为 true。
+    /// </summary>
+    public bool IsSceneScoped { get; set; }
+
     protected BasePanel(UIType type)
     {
         UIInfo = type;

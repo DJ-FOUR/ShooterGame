@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
@@ -30,6 +30,20 @@ public class GameRoot : MonoBehaviour
         DontDestroyOnLoad(gameObject);   // 整棵子树常驻（包含 GlobalCanvas）
         //设置这个面板管理器生成的面板在哪个画布下
         Panels = new PanelManager(canvasRoot);      
+
+        // 切场景时统一清理面板：场景专属的销毁实例，全局的只隐藏
+        SceneManager.sceneLoaded += OnSceneLoaded;
+    }
+
+    void OnDestroy()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
+
+    /// <summary>场景加载完成后清理面板，避免上个场景的面板残留到新场景</summary>
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (Panels != null) Panels.PopAll();
     }
 
     void Update()
@@ -45,6 +59,7 @@ public class GameRoot : MonoBehaviour
         }
         //打开设置面板
         Panels.Push(new SettingsPanel());
+
     }
 
     /// <summary>返回主菜单：先清空面板，再切场景</summary>
