@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -10,9 +10,12 @@ public class UIManager
     // 用路径字符串当键：UIType 是普通类，直接当键会因为"每次 new 都是不同对象"而失效
     private readonly Dictionary<string, GameObject> dicUI =
         new Dictionary<string, GameObject>();
-
-    private readonly Transform parent;   // 面板统一挂到 GlobalCanvas 下
-    // 输入父节点得到生成的UI所在哪个画布下
+    // 面板统一挂到 GlobalCanvas 下
+    private readonly Transform parent;   
+    /// <summary>
+    /// 输入父节点得到生成的UI所在哪个画布下
+    /// </summary>
+    /// <param name="parent"></param>
     public UIManager(Transform parent)
     {
         this.parent = parent;
