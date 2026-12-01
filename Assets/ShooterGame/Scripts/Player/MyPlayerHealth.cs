@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -6,7 +6,9 @@ using UnityEngine.UI;
 
 public class MyPlayerHealth : MonoBehaviour
 {
-    public float PlayerStartingHealth = 100;
+    [Header("数据表：拖入 Assets/Config/Player 下的玩家配置")]
+    public PlayerConfig config;
+
     public AudioClip PlayerDeathClip;
     public bool IsPlayerDead { get; private set; }
 
@@ -22,9 +24,19 @@ public class MyPlayerHealth : MonoBehaviour
     private MyPlayerShooting playerShooting;
     private PlayerMovement playerMovement;
 
+    // 供同物体上的 PlayerMovement 读取同一份配置（中心提供者）
+    public PlayerConfig Config { get { return config; } }
+
     void Awake()
     {
-        playerCurrentHealth = PlayerStartingHealth;
+        // 血量来自数据表；没配时退回 100
+        float maxHp = (config != null) ? config.maxHealth : 100f;
+        playerCurrentHealth = maxHp;
+
+        // 血条上限跟着配置走（预制体里这些 UI 引用为空，做空判断）
+        if (Slider != null) Slider.maxValue = maxHp;
+        if (PlayerHealthUI != null) PlayerHealthUI.text = Mathf.CeilToInt(playerCurrentHealth).ToString();
+
         playerAudio = GetComponent<AudioSource>();
         anim = GetComponent<Animator>();
         playerShooting = GetComponentInChildren<MyPlayerShooting>();
@@ -55,8 +67,8 @@ public class MyPlayerHealth : MonoBehaviour
                 playerAudio.Play();
             }
             //更新玩家血量UI
-            PlayerHealthUI.text = playerCurrentHealth.ToString();
-            Slider.value = playerCurrentHealth;
+            if (PlayerHealthUI != null) PlayerHealthUI.text = Mathf.CeilToInt(playerCurrentHealth).ToString();
+            if (Slider != null) Slider.value = playerCurrentHealth;
         }
 
 

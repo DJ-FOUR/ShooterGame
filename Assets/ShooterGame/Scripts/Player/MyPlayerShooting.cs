@@ -1,16 +1,19 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
 public class MyPlayerShooting : MonoBehaviour
 {
-    public int Damage = 25;
-    public float PropForce = 5f;   //子弹推动道具的冲量
-    public float ShootSpeed = 4f;    //射击时的移速
+    [Header("武器数据表：拖入 Assets/Config/Weapon 下的配置")]
+    public WeaponConfig weapon;
+
+    // 运行时数值，初值来自 weapon（没配时用这里的默认值）
+    private int damage = 25;
+    private float propForce = 5f;
+    private float timeBetweenBullets = 0.15f;
 
     private float time = 0f;
-    private float timeBetweenBullets = 0.15f;
     private float flashDuration = 0.05f;
     private AudioSource gunAudio;
     private Light gunLight;
@@ -32,6 +35,18 @@ public class MyPlayerShooting : MonoBehaviour
         playerMovement = GetComponentInParent<PlayerMovement>();
         //获取射线检测的图层
         shootMask = LayerMask.GetMask("Shootable");
+
+        // 射击数值来自数据表；没配时用默认值，避免直接报错
+        if (weapon != null)
+        {
+            damage = weapon.damage;
+            propForce = weapon.propForce;
+            timeBetweenBullets = weapon.fireInterval;
+        }
+        else
+        {
+            Debug.LogWarning("[MyPlayerShooting] 没有配置 WeaponConfig，使用默认射击数值");
+        }
     }
 
     void Update()
@@ -87,7 +102,7 @@ public class MyPlayerShooting : MonoBehaviour
             {
                 //伤害扣除
                 MyEnemyHealth enemyHealth = shootHit.collider.GetComponent<MyEnemyHealth>();
-                enemyHealth.TakeDamage(Damage, shootHit);
+                enemyHealth.TakeDamage(damage, shootHit);
             }
             else
             {
@@ -95,7 +110,7 @@ public class MyPlayerShooting : MonoBehaviour
                 Rigidbody propRb = shootHit.collider.attachedRigidbody;
                 if (propRb != null && !propRb.isKinematic)
                 {
-                    propRb.AddForceAtPosition(shootRay.direction * PropForce, shootHit.point, ForceMode.Impulse);
+                    propRb.AddForceAtPosition(shootRay.direction * propForce, shootHit.point, ForceMode.Impulse);
                 }
             }
         }

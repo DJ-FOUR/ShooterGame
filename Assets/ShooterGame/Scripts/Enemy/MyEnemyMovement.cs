@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
@@ -25,7 +25,12 @@ public class MyEnemyMovement : MonoBehaviour
     {
         player = GameObject.FindGameObjectWithTag("Player");
         nav=GetComponent<NavMeshAgent>();
-        originalSpeed = nav.speed;
+
+        // 移速来自数据表；没配时沿用预制体上 NavMeshAgent.speed
+        MyEnemyHealth health = GetComponent<MyEnemyHealth>();
+        EnemyConfig config = health != null ? health.Config : null;
+        originalSpeed = (config != null) ? config.moveSpeed : nav.speed;
+        nav.speed = originalSpeed;
 
         playerHealth = player.GetComponent<MyPlayerHealth>();
     }

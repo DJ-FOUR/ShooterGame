@@ -6,7 +6,8 @@ using UnityEngine;
 
 public class MyEnemyHealth : MonoBehaviour
 {
-    public int StartingHealth = 100;
+    public EnemyConfig config;
+
     public AudioClip DeathClip;
     public ParticleSystem deathParticle;
 
@@ -17,11 +18,15 @@ public class MyEnemyHealth : MonoBehaviour
     private CapsuleCollider enemyColider;
     private bool IsDead = false;
     private bool IsSinking = false;
+    private int startingHealth;      // 运行时血量，初值来自 config
 
     //受击闪烁
     private SkinnedMeshRenderer body;
     private Color originalEmission;
     private float flashTimer = 0.1f;
+
+    // 让同物体上的攻击/移动组件也能拿到同一份配置
+    public EnemyConfig Config { get { return config; } }
 
     void Awake()
     {
@@ -32,6 +37,17 @@ public class MyEnemyHealth : MonoBehaviour
         enemyAnimator = GetComponentInChildren<Animator>();
         deathMovement = GetComponentInChildren<MyEnemyMovement>();
         enemyColider = GetComponent<CapsuleCollider>();
+
+        // 从数据表读取初始血量；没拖配置时退回 100，避免游戏直接崩
+        if (config != null)
+        {
+            startingHealth = Mathf.RoundToInt(config.maxHealth);
+        }
+        else
+        {
+            startingHealth = 100;
+            Debug.LogWarning("[MyEnemyHealth] 没有配置 EnemyConfig，使用默认血量 100：" + name);
+        }
     }
 
     // Update is called once per frame
@@ -48,10 +64,10 @@ public class MyEnemyHealth : MonoBehaviour
         if (IsDead == false)
         {
             //血量扣除
-            StartingHealth -= amount;
-            if (StartingHealth <= 0)
+            startingHealth -= amount;
+            if (startingHealth <= 0)
             {
-                StartingHealth = 0;
+                startingHealth = 0;
                 IsDead = true;
                 Death();
             }
@@ -85,8 +101,8 @@ public class MyEnemyHealth : MonoBehaviour
         enemyAudioSource.Play();
         //播放死亡粒子特效
         deathParticle.Play();
-        //得分加10
-        MyPlayerScores.Scores += 10;
+        //得分来自数据表
+        MyPlayerScores.Scores += (config != null ? config.score : 10);
     }
     IEnumerator HitFlash()
     {
@@ -96,7 +112,7 @@ public class MyEnemyHealth : MonoBehaviour
     }
     public int CurrentHealth()
     {
-        return StartingHealth;
+        return startingHealth;
     }
     
     public void StartSinking()

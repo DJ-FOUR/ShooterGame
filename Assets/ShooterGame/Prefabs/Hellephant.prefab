@@ -5157,7 +5157,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6affc3ef0fae3654ebe790e5abaa87cb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  StartingHealth: 100
+  config: {fileID: 11400000, guid: dcbb62f6c3cef7843aef17b3271e4e37, type: 2}
   DeathClip: {fileID: 8300000, guid: 8c615fd0429f34edf85539d70279360d, type: 3}
   deathParticle: {fileID: 19801618}
 --- !u!114 &1114781040631521247
@@ -5172,8 +5172,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fd99a2341c2e6cb4696b21e772dd01c1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  Damage: 50
-  intervalTimer: 2.5
 --- !u!1 &109428
 GameObject:
   m_ObjectHideFlags: 0

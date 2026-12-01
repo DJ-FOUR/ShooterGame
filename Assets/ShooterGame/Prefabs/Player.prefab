@@ -299,9 +299,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9d60cd253e1ec8c47ab4d8366685cf4b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  PlayerStartingHealth: 100
+  config: {fileID: 11400000, guid: 78ac4cdab2a068849a6045e216bf36ad, type: 2}
   PlayerDeathClip: {fileID: 8300000, guid: d36a393bca4582043982db9089e1694f, type: 3}
-  IsPlayerDead: 0
   PlayerHealthUI: {fileID: 0}
   DamageImage: {fileID: 0}
   FlashColor: {r: 1, g: 0, b: 0, a: 0.039215688}
@@ -435,9 +434,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 62829711422d7db44b078b65e34cff5b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  Damage: 25
-  PropForce: 5
-  ShootSpeed: 4
+  weapon: {fileID: 11400000, guid: 64f675d05271fe2468e1cd263a5d3421, type: 2}
 --- !u!108 &5940523665665168961
 Light:
   m_ObjectHideFlags: 0

@@ -1,0 +1,115 @@
+﻿using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 波次刷怪器：按 WaveConfig 里的波次表，在多个刷怪点轮流生成敌人。
+/// 替代原来的 MyEnemyManager（固定 3 秒刷一只同种敌人）。
+/// </summary>
+public class MyWaveManager : MonoBehaviour
+{
+    [Header("波次配置表")]
+    public WaveConfig waveConfig;
+
+    [Header("刷怪点（留空则用本物体的位置）")]
+    public Transform[] spawnPoints;
+
+    private int waveIndex = -1;      // 当前波次下标，-1 表示还没开始
+    private int spawnedInWave;       // 本波已刷出数量
+    private float spawnTimer;        // 距离下一次刷怪的倒计时
+    private float waitTimer;         // 距离下一波开始的倒计时
+    private bool spawning;           // 是否正在刷本波
+    private bool finished;           // 所有波次是否已刷完
+
+    void Start()
+    {
+        if (waveConfig == null || waveConfig.waves == null || waveConfig.waves.Length == 0)
+        {
+
+            enabled = false;
+            return;
+        }
+
+        waitTimer = waveConfig.startDelay;
+    }
+
+    void Update()
+    {
+        if (finished) return;
+
+        if (spawning)
+        {
+            UpdateSpawning();
+        }
+        else
+        {
+            waitTimer -= Time.deltaTime;
+            if (waitTimer <= 0f) BeginNextWave();
+        }
+    }
+
+    /// <summary>开下一波</summary>
+    void BeginNextWave()
+    {
+        waveIndex++;
+        if (waveIndex >= waveConfig.waves.Length)
+        {
+            finished = true;
+            return;
+        }
+
+        spawnedInWave = 0;
+        spawning = true;
+        spawnTimer = 0f;   // 立刻刷第一只
+
+        WaveEntry wave = waveConfig.waves[waveIndex];
+
+        // 通知界面：新一波开始了（界面自己决定怎么显示，管理器不关心）
+        GameEvents.RaiseWaveStarted(waveIndex + 1, wave.waveName);
+    }
+
+    /// <summary>刷本波剩余的敌人</summary>
+    void UpdateSpawning()
+    {
+        WaveEntry wave = waveConfig.waves[waveIndex];
+
+        spawnTimer -= Time.deltaTime;
+        if (spawnedInWave < wave.count && spawnTimer <= 0f)
+        {
+            SpawnOne(wave);
+            spawnedInWave++;
+            spawnTimer = wave.spawnInterval;
+        }
+
+        if (spawnedInWave >= wave.count)
+        {
+            spawning = false;
+            waitTimer = waveConfig.timeBetweenWaves;
+        }
+    }
+
+    /// <summary>从本波的类型池里随机取一种，在随机刷怪点生成</summary>
+    void SpawnOne(WaveEntry wave)
+    {
+        if (wave.enemies == null || wave.enemies.Length == 0) return;
+
+        EnemyConfig cfg = wave.enemies[Random.Range(0, wave.enemies.Length)];
+        if (cfg == null || cfg.prefab == null)
+        {
+            return;
+        }
+
+        Vector3 pos = transform.position;
+        Quaternion rot = transform.rotation;
+        if (spawnPoints != null && spawnPoints.Length > 0)
+        {
+            Transform point = spawnPoints[Random.Range(0, spawnPoints.Length)];
+            if (point != null)
+            {
+                pos = point.position;
+                rot = point.rotation;
+            }
+        }
+
+        Instantiate(cfg.prefab, pos, rot);
+    }
+}

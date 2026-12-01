@@ -1,19 +1,24 @@
-﻿using UnityEditor;
 using UnityEngine;
 
 public class PlayerMovement : MonoBehaviour
 {
-    public float Speed = 6f;    //玩家移动速度
+    public float Speed = 6f;    //玩家移动速度（没配数据表时的兜底值）
 
     private Rigidbody rb;
     private Animator anim;
     private float h;
     private float v;
+    private float speed;        // 运行时移速，来自 PlayerConfig
 
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();     //通过rigidbody组件实现移动和旋转
         anim = GetComponent<Animator>();
+
+        // 从同物体上的 MyPlayerHealth 取玩家配置（中心提供者模式）
+        MyPlayerHealth health = GetComponent<MyPlayerHealth>();
+        PlayerConfig config = health != null ? health.Config : null;
+        speed = (config != null) ? config.moveSpeed : Speed;
     }
 
     private void Update()
@@ -34,7 +39,7 @@ public class PlayerMovement : MonoBehaviour
     private void Move(float h,float v)
     {
         Vector3 movementV3 = new Vector3(h, 0, v);
-        movementV3 = movementV3.normalized * Speed * Time.deltaTime;
+        movementV3 = movementV3.normalized * speed * Time.deltaTime;
 
         rb.MovePosition(transform.position + movementV3);
     }

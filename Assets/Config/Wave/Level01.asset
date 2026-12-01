@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2292def720b33334192ee4ab084f49b6, type: 3}
+  m_Name: Level01
+  m_EditorClassIdentifier: 
+  startDelay: 2
+  timeBetweenWaves: 6
+  waves:
+  - waveName: "\u7B2C 1 \u6CE2 \xB7 \u53D1\u6761\u5154"
+    enemies:
+    - {fileID: 11400000, guid: bbcbfb2385f894844916241a44e80ae3, type: 2}
+    count: 4
+    spawnInterval: 1.2
+  - waveName: "\u7B2C 2 \u6CE2 \xB7 \u5154\u7FA4"
+    enemies:
+    - {fileID: 11400000, guid: bbcbfb2385f894844916241a44e80ae3, type: 2}
+    count: 6
+    spawnInterval: 1
+  - waveName: "\u7B2C 3 \u6CE2 \xB7 \u6CF0\u8FEA\u718A\u52A0\u5165"
+    enemies:
+    - {fileID: 11400000, guid: a7c45ad468a8b3f4cb91aebd9fad458e, type: 2}
+    - {fileID: 11400000, guid: bbcbfb2385f894844916241a44e80ae3, type: 2}
+    count: 6
+    spawnInterval: 1.2
+  - waveName: "\u7B2C 4 \u6CE2 \xB7 \u5C0F\u8C61\u767B\u573A"
+    enemies:
+    - {fileID: 11400000, guid: dcbb62f6c3cef7843aef17b3271e4e37, type: 2}
+    - {fileID: 11400000, guid: a7c45ad468a8b3f4cb91aebd9fad458e, type: 2}
+    - {fileID: 11400000, guid: bbcbfb2385f894844916241a44e80ae3, type: 2}
+    count: 8
+    spawnInterval: 1

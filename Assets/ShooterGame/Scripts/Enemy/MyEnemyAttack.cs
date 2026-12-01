@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
@@ -6,8 +6,9 @@ using UnityEngine;
 
 public class MyEnemyAttack : MonoBehaviour
 {
-    public float Damage = 10;     //攻击伤害
-    public float intervalTimer = 2.5f;   //攻击间隔
+    // 数值来自同一物体上的 MyEnemyHealth.config
+    private float damage;           //攻击伤害
+    private float attackInterval;   //攻击间隔
     private float realTime;
     private bool playerInRange = false;     //玩家是否在扣血范围内
     private MyPlayerHealth myPlayerHealth;
@@ -19,14 +20,28 @@ public class MyEnemyAttack : MonoBehaviour
         player = GameObject.FindGameObjectWithTag("Player");    //通过标签找到玩家
         myPlayerHealth = player.GetComponent<MyPlayerHealth>();
         enemyIdleAnim = GetComponent<Animator>();
-        realTime = intervalTimer;
+
+        // 从数据表读取攻击数值（数据表挂在 MyEnemyHealth 上，这里取同一份）
+        MyEnemyHealth health = GetComponent<MyEnemyHealth>();
+        EnemyConfig config = health != null ? health.Config : null;
+        if (config != null)
+        {
+            damage = config.damage;
+            attackInterval = config.attackInterval;
+        }
+        else
+        {
+            damage = 10f;
+            attackInterval = 2.5f;
+        }
+        realTime = attackInterval;
     }
 
     // Update is called once per frame
     void Update()
     {
         realTime += Time.deltaTime;
-        if (playerInRange && realTime >= intervalTimer && !myPlayerHealth.IsPlayerDead)
+        if (playerInRange && realTime >= attackInterval && !myPlayerHealth.IsPlayerDead)
         {
             Attack();
             realTime = 0f;
@@ -43,7 +58,7 @@ public class MyEnemyAttack : MonoBehaviour
 
     private void Attack()
     {
-        myPlayerHealth.TakeDamage(Damage);
+        myPlayerHealth.TakeDamage(damage);
     }
 
     //玩家碰到触发器
