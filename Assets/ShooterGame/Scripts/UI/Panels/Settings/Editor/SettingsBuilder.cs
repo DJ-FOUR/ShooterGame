@@ -115,15 +115,16 @@ public static class SettingsBuilder
         MakeDropdownRow(pages[0], 5, "帧率上限", new[] { "30 帧", "60 帧", "120 帧", "不限" });
 
         // ---------- AUDIO ----------
-        string[] audioNames = { "主音量", "音乐", "音效", "界面音量" };
-        float[] audioValues = { 0.70f, 0.60f, 0.80f, 0.55f };
+        // 顺序必须和 AudioChannel 枚举一致：Master / Music / Sfx
+        string[] audioNames = { "主音量", "音乐", "音效" };
+        float[] audioValues = { 0.70f, 0.60f, 0.80f };
         Slider[] audioSliders = new Slider[audioNames.Length];
         Text[] audioLabels = new Text[audioNames.Length];
         for (int i = 0; i < audioNames.Length; i++)
         {
             MakeSliderRow(pages[1], i, audioNames[i], audioValues[i], out audioSliders[i], out audioLabels[i]);
         }
-        MakeToggleRow(pages[1], 4, "后台静音", false);
+        MakeToggleRow(pages[1], 3, "后台静音", false);
 
         // ---------- CONTROLS ----------
         string[] keyActions = { "前进", "后退", "左移", "右移", "射击", "冲刺", "暂停" };

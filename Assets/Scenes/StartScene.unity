@@ -1086,6 +1086,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1814349334}
   - component: {fileID: 1814349333}
+  - component: {fileID: 1814349335}
   m_Layer: 0
   m_Name: GameRoot
   m_TagString: Untagged
@@ -1122,6 +1123,19 @@ Transform:
   - {fileID: 514765883}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1814349335
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1814349332}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 206e16e2e91f05149a0753860377ce64, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  mixer: {fileID: 24100000, guid: 5b84db49d40ea449aa4f3e3bd229ab5b, type: 2}
 --- !u!1 &1941771686
 GameObject:
   m_ObjectHideFlags: 0
@@ -1256,7 +1270,7 @@ AudioSource:
   m_GameObject: {fileID: 2038084118}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 24300000, guid: 5b84db49d40ea449aa4f3e3bd229ab5b, type: 2}
   m_audioClip: {fileID: 8300000, guid: 2fc521ad6dd8dd543ad134832ee31b85, type: 3}
   m_PlayOnAwake: 1
   m_Volume: 0.581

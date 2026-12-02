@@ -1084,6 +1084,10 @@ PrefabInstance:
       propertyPath: PlayerHealthUI
       value: 
       objectReference: {fileID: 711046673}
+    - target: {fileID: 6986219869411176373, guid: 30b7ccf7f63e6fb4ca2709de8797e9d7, type: 3}
+      propertyPath: OutputAudioMixerGroup
+      value: 
+      objectReference: {fileID: 24300002, guid: 5b84db49d40ea449aa4f3e3bd229ab5b, type: 2}
     - target: {fileID: 7392251274869736096, guid: 30b7ccf7f63e6fb4ca2709de8797e9d7, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0
@@ -2056,7 +2060,7 @@ AudioSource:
   m_GameObject: {fileID: 1987692698}
   m_Enabled: 1
   serializedVersion: 4
-  OutputAudioMixerGroup: {fileID: 0}
+  OutputAudioMixerGroup: {fileID: 24300000, guid: 5b84db49d40ea449aa4f3e3bd229ab5b, type: 2}
   m_audioClip: {fileID: 8300000, guid: 4fff99673a41e24439d527ad0bd6b569, type: 3}
   m_PlayOnAwake: 1
   m_Volume: 0.1
