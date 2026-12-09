@@ -30,9 +30,6 @@ public class SettingsPanel : BasePanel
         view.ResetRequested -= OnResetRequested;
         view.ResetRequested += OnResetRequested;
 
-        view.ApplyRequested -= OnApplyRequested;
-        view.ApplyRequested += OnApplyRequested;
-
         // 用 Model 里的真实值刷新界面（不会触发 onValueChanged）
         AudioSettings settings = GetSettings();
         if (settings != null) view.SetVolumeValues(settings);
@@ -47,14 +44,17 @@ public class SettingsPanel : BasePanel
         {
             view.VolumeChanged -= OnVolumeChanged;
             view.ResetRequested -= OnResetRequested;
-            view.ApplyRequested -= OnApplyRequested;
         }
 
         // 关面板时落盘，避免每拖动一次就写一次 PlayerPrefs
         AudioSettings settings = GetSettings();
         if (settings != null) settings.Save();
     }
-
+    /// <summary>
+    /// 改变声音事件具体
+    /// </summary>
+    /// <param name="channel"></param>
+    /// <param name="value"></param>
     private void OnVolumeChanged(AudioChannel channel, float value)
     {
         AudioSettings settings = GetSettings();
@@ -71,15 +71,6 @@ public class SettingsPanel : BasePanel
 
         settings.ResetToDefaults();
         if (view != null) view.SetVolumeValues(settings);   // 让滑块跟着回去
-    }
-
-    private void OnApplyRequested()
-    {
-        AudioSettings settings = GetSettings();
-        if (settings == null) return;
-
-        settings.Save();
-        Debug.Log("[设置] 音频设置已保存");
     }
 
     /// <summary>AudioManager 是常驻单例；场景里直接跑某个场景时它可能不存在</summary>

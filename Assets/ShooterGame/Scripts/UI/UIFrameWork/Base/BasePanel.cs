@@ -20,6 +20,14 @@ public abstract class BasePanel
     /// </summary>
     public bool IsSceneScoped { get; set; }
 
+    /// <summary>
+    /// 是否模态面板。
+    /// true ：打开时暂停游戏、屏蔽玩家输入（设置面板、确认框）；
+    /// false：纯信息覆盖层，不暂停、不挡输入（玩家数据面板）。
+    /// 子类可在构造函数里设置。
+    /// </summary>
+    public bool IsModal { get; set; } = true;
+
     protected BasePanel(UIType type)
     {
         UIInfo = type;

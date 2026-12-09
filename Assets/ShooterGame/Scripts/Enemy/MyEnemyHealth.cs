@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using Unity.VisualScripting;
@@ -59,12 +59,16 @@ public class MyEnemyHealth : MonoBehaviour
         }
     }
     //受伤
-    public void TakeDamage(int amount, RaycastHit hit)
+    public void TakeDamage(int amount, RaycastHit hit, bool isCrit = false)
     {
         if (IsDead == false)
         {
             //血量扣除
             startingHealth -= amount;
+
+            //伤害跳字：用命中点再抬高一点，避免压在模型表面
+            GameEvents.RaiseDamageDealt(hit.point + Vector3.up * 0.6f, amount, isCrit);
+
             if (startingHealth <= 0)
             {
                 startingHealth = 0;

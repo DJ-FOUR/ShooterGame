@@ -12,7 +12,17 @@ public class WeaponConfig : ScriptableObject
     public string displayName = "玩具枪";
 
     [Header("射击")]
-    public int damage = 25;             // 单发伤害
-    public float fireInterval = 0.15f;  // 两发之间的间隔（秒）
-    public float propForce = 5f;        // 打到道具时的推力
+    [Tooltip("单发伤害")]
+    public int damage = 25;
+
+    [Tooltip("两次射击的间隔（秒）。0.15 = 每秒约 6.7 发，数字越小射速越快")]
+    public float fireInterval = 0.15f;
+
+    [Tooltip("打到道具时的推力")]
+    public float propForce = 5f;
+
+    [Header("暴击")]
+    [Range(0f, 1f)]
+    public float critRate = 0.2f;       // 暴击率：0.2 = 20% 的射击会暴击
+    public float critMultiplier = 2f;   // 暴击伤害倍率：2 = 双倍伤害
 }

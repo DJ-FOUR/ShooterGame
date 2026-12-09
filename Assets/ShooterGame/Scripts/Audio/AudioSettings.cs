@@ -1,7 +1,9 @@
 ﻿using System;
 using UnityEngine;
 
-/// <summary>三个音频通道，顺序必须和设置面板里滑块的顺序一致（已去掉“界面音量”）</summary>
+/// <summary>
+/// 三个音频通道（主音量，音乐，音效）
+/// </summary>
 public enum AudioChannel { Master = 0, Music = 1, Sfx = 2 }
 
 /// <summary>

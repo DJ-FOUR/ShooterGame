@@ -143,12 +143,12 @@ public static class SettingsBuilder
         MakeSliderRow(pages[3], 2, "难度", 0.5f, out difficultySlider, out difficultyLabel);
 
         // ---------- 底部按钮 ----------
+        // 音量是实时生效、关面板自动存档，所以不需要“应用”按钮
         GameObject bottomBar = CreateUI("BottomBar", frame.transform);
         PlaceCenter(Rect(bottomBar), new Vector2(920f, 64f), new Vector2(0f, -260f));
 
         Button resetBtn = MakeBottomButton(bottomBar.transform, "ResetDefaults", "恢复默认", new Vector2(-330f, 0f));
-        Button applyBtn = MakeBottomButton(bottomBar.transform, "Apply", "应用", new Vector2(-110f, 0f));
-        Button menuBtn = MakeBottomButton(bottomBar.transform, "MainMenu", "主菜单", new Vector2(110f, 0f));
+        Button menuBtn = MakeBottomButton(bottomBar.transform, "MainMenu", "主菜单", new Vector2(0f, 0f));
         Button backBtn = MakeBottomButton(bottomBar.transform, "Back", "返回", new Vector2(330f, 0f));
 
         // ---------- 绑定按钮 ----------
@@ -158,7 +158,6 @@ public static class SettingsBuilder
         UnityEventTools.AddPersistentListener(tabImages[3].GetComponent<Button>().onClick, new UnityEngine.Events.UnityAction(view.ShowGameplay));
 
         UnityEventTools.AddPersistentListener(resetBtn.onClick, new UnityEngine.Events.UnityAction(view.ResetDefaults));
-        UnityEventTools.AddPersistentListener(applyBtn.onClick, new UnityEngine.Events.UnityAction(view.Apply));
         UnityEventTools.AddPersistentListener(menuBtn.onClick, new UnityEngine.Events.UnityAction(view.MainMenu));
         UnityEventTools.AddPersistentListener(backBtn.onClick, new UnityEngine.Events.UnityAction(view.Back));
 

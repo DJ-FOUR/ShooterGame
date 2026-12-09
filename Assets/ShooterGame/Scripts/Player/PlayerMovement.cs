@@ -2,13 +2,16 @@ using UnityEngine;
 
 public class PlayerMovement : MonoBehaviour
 {
-    public float Speed = 6f;    //玩家移动速度（没配数据表时的兜底值）
+    private const float DefaultSpeed = 6f;   // 没配数据表时的兜底值
 
     private Rigidbody rb;
     private Animator anim;
     private float h;
     private float v;
-    private float speed;        // 运行时移速，来自 PlayerConfig
+    private float speed;        // 运行时移速：优先来自 PlayerConfig
+
+    /// <summary>当前移速，供数据面板读取</summary>
+    public float CurrentSpeed => speed;
 
     private void Awake()
     {
@@ -18,7 +21,7 @@ public class PlayerMovement : MonoBehaviour
         // 从同物体上的 MyPlayerHealth 取玩家配置（中心提供者模式）
         MyPlayerHealth health = GetComponent<MyPlayerHealth>();
         PlayerConfig config = health != null ? health.Config : null;
-        speed = (config != null) ? config.moveSpeed : Speed;
+        speed = (config != null) ? config.moveSpeed : DefaultSpeed;
     }
 
     private void Update()
@@ -45,7 +48,7 @@ public class PlayerMovement : MonoBehaviour
     }
     private void Turning()
     {
-        if (GameRoot.IsAnyPanelOpen) return; // 面板打开时鼠标不控制转向
+        if (GameRoot.IsModalPanelOpen) return; // 模态面板打开时鼠标不控制转向
         //创建相机射线（鼠标位置）
         Ray cameraRay = Camera.main.ScreenPointToRay(Input.mousePosition);
         //用数学平面求交代替地板碰撞体，避免碰撞体阻挡其他Rigidbody

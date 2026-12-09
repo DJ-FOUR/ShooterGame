@@ -22,14 +22,15 @@ public class SettingsView : MonoBehaviour
     [Header("顶部按钮")]
     public GameObject mainMenuButton; // MAIN MENU 按钮，只在游戏场景显示
 
-    /// <summary>某个音量滑块被拖动：(通道, 0~1 的线性值)</summary>
+    /// <summary>
+    /// 音量滑块拖动事件
+    /// </summary>
     public event Action<AudioChannel, float> VolumeChanged;
 
-    /// <summary>玩家点了“恢复默认”</summary>
+    /// <summary>
+    /// 玩家点击恢复默认事件
+    /// </summary>
     public event Action ResetRequested;
-
-    /// <summary>玩家点了“应用”</summary>
-    public event Action ApplyRequested;
 
     private static readonly Color NormalColor = new Color(0.20f, 0.18f, 0.16f, 1f);
     private static readonly Color SelectedColor = new Color(0.85f, 0.68f, 0.35f, 1f);
@@ -43,19 +44,23 @@ public class SettingsView : MonoBehaviour
 
             int index = i;
             audioSliders[i].onValueChanged.AddListener(value => OnSliderChanged(index, value));
-            UpdateLabel(index, audioSliders[i].value);   // 只刷文字，不发事件
+            UpdateLabel(index, audioSliders[i].value);
         }
 
         ShowPage(0);
     }
 
-    /// <summary>滑块变化：更新百分比 + 把意图抛给 Presenter</summary>
+    /// <summary>
+    /// 滑块变化触发事件并更改后方文字
+    /// </summary>
+    /// <param name="index"></param>
+    /// <param name="value"></param>
     private void OnSliderChanged(int index, float value)
     {
         UpdateLabel(index, value);
         VolumeChanged?.Invoke((AudioChannel)index, value);
     }
-
+    //单纯更新滑动条右侧百分比文字
     private void UpdateLabel(int index, float value)
     {
         if (audioLabels == null || index >= audioLabels.Length) return;
@@ -110,9 +115,6 @@ public class SettingsView : MonoBehaviour
     public void ShowAudio() { ShowPage(1); }
     public void ShowControls() { ShowPage(2); }
     public void ShowGameplay() { ShowPage(3); }
-
-    /// <summary>应用（保存）。真正的落盘由 Presenter 做</summary>
-    public void Apply() => ApplyRequested?.Invoke();
 
     /// <summary>MAIN MENU：先弹确认框，确认后才返回主菜单</summary>
     public void MainMenu()

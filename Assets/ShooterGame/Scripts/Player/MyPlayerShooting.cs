@@ -8,10 +8,15 @@ public class MyPlayerShooting : MonoBehaviour
     [Header("武器数据表：拖入 Assets/Config/Weapon 下的配置")]
     public WeaponConfig weapon;
 
+    /// <summary>武器配置，供数据面板读取</summary>
+    public WeaponConfig Weapon => weapon;
+
     // 运行时数值，初值来自 weapon（没配时用这里的默认值）
     private int damage = 25;
     private float propForce = 5f;
     private float timeBetweenBullets = 0.15f;
+    private float critRate = 0.2f;          // 暴击率
+    private float critMultiplier = 2f;      // 暴击伤害倍率
 
     private float time = 0f;
     private float flashDuration = 0.05f;
@@ -42,6 +47,8 @@ public class MyPlayerShooting : MonoBehaviour
             damage = weapon.damage;
             propForce = weapon.propForce;
             timeBetweenBullets = weapon.fireInterval;
+            critRate = weapon.critRate;
+            critMultiplier = weapon.critMultiplier;
         }
         else
         {
@@ -51,7 +58,7 @@ public class MyPlayerShooting : MonoBehaviour
 
     void Update()
     {
-        if (GameRoot.IsAnyPanelOpen) return; // 面板打开时不射击
+        if (GameRoot.IsModalPanelOpen) return; // 模态面板打开时不射击（数据面板不挡）
         //设置子弹的间隔时间
         time = time += Time.deltaTime;
         //开火键
@@ -100,9 +107,13 @@ public class MyPlayerShooting : MonoBehaviour
             gunLine.SetPosition(1, shootHit.point);     //截断射线
             if (shootHit.collider.gameObject.tag == "Enemy")
             {
+                //暴击判定：按配置的暴击率随机，暴击时伤害乘以倍率
+                bool isCrit = UnityEngine.Random.value < critRate;
+                int finalDamage = isCrit ? Mathf.RoundToInt(damage * critMultiplier) : damage;
+
                 //伤害扣除
                 MyEnemyHealth enemyHealth = shootHit.collider.GetComponent<MyEnemyHealth>();
-                enemyHealth.TakeDamage(damage, shootHit);
+                enemyHealth.TakeDamage(finalDamage, shootHit, isCrit);
             }
             else
             {

@@ -24,6 +24,20 @@ public class PanelManager
     public bool IsEmpty => stackPanel.Count == 0;
     public int Count => stackPanel.Count;
 
+    /// <summary>栈顶面板，没有则为 null</summary>
+    public BasePanel Top => stackPanel.Count > 0 ? stackPanel.Peek() : null;
+
+    /// <summary>是否有模态面板打开（用于决定暂停和是否屏蔽玩家输入）</summary>
+    public bool IsModalOpen
+    {
+        get
+        {
+            foreach (BasePanel panel in stackPanel)
+                if (panel.IsModal) return true;
+            return false;
+        }
+    }
+
     /// <summary>
     /// 打开面板，入栈
     /// </summary>
@@ -94,10 +108,10 @@ public class PanelManager
         else ui.Hide(panel.Root);
     }
 
-    /// <summary>只有"在游戏场景 + 有面板"才暂停</summary>
+    /// <summary>只有"在游戏场景 + 有模态面板"才暂停（数据面板不算）</summary>
     private void ApplyPause()
     {
         bool inGame = SceneManager.GetActiveScene().name == "MainScene";
-        Time.timeScale = (inGame && stackPanel.Count > 0) ? 0f : 1f;
+        Time.timeScale = (inGame && IsModalOpen) ? 0f : 1f;
     }
 }

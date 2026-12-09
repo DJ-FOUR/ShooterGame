@@ -19,6 +19,13 @@ public class MyPlayerHealth : MonoBehaviour
     public Slider Slider;
 
     private float playerCurrentHealth;
+    private float maxHealth = 100f;
+    private float invincibleTime;   // 受击后的无敌时长（来自 PlayerConfig）
+    private float invincibleTimer;  // 剩余无敌时间，>0 时免疫伤害
+
+    // 供数据面板等外部读取
+    public float CurrentHealth => playerCurrentHealth;
+    public float MaxHealth => maxHealth;
     private AudioSource playerAudio;
     private Animator anim;
     private MyPlayerShooting playerShooting;
@@ -30,11 +37,14 @@ public class MyPlayerHealth : MonoBehaviour
     void Awake()
     {
         // 血量来自数据表；没配时退回 100
-        float maxHp = (config != null) ? config.maxHealth : 100f;
-        playerCurrentHealth = maxHp;
+        maxHealth = (config != null) ? config.maxHealth : 100f;
+        playerCurrentHealth = maxHealth;
+
+        // 无敌时间来自数据表；没配时 0（不无敌）
+        invincibleTime = (config != null) ? config.invincibleTime : 0f;
 
         // 血条上限跟着配置走（预制体里这些 UI 引用为空，做空判断）
-        if (Slider != null) Slider.maxValue = maxHp;
+        if (Slider != null) Slider.maxValue = maxHealth;
         if (PlayerHealthUI != null) PlayerHealthUI.text = Mathf.CeilToInt(playerCurrentHealth).ToString();
 
         playerAudio = GetComponent<AudioSource>();
@@ -46,32 +56,39 @@ public class MyPlayerHealth : MonoBehaviour
 
     void Update()
     {
+        // 无敌时间倒计时
+        if (invincibleTimer > 0f) invincibleTimer -= Time.deltaTime;
     }
+
     public void TakeDamage(float amount)
     {
-        if (IsPlayerDead == false)
+        if (IsPlayerDead) return;
+        if (invincibleTimer > 0f) return;          // 无敌中，这次伤害被忽略
+
+        //玩家扣血
+        playerCurrentHealth -= amount;
+
+        // 开始无敌计时（配置为 0 时不会触发）
+        if (invincibleTime > 0f) invincibleTimer = invincibleTime;
+
+        //闪红屏
+        StartCoroutine(DamageColor());
+
+        if (playerCurrentHealth <= 0)
         {
-            //玩家扣血
-            playerCurrentHealth -= amount;
-            //闪红屏
-            StartCoroutine(DamageColor());
-            if (playerCurrentHealth <= 0)
-            {
-                playerCurrentHealth = 0;
-                IsPlayerDead = true;
-                Death();
-            }
-            else
-            {
-                //声音
-                playerAudio.Play();
-            }
-            //更新玩家血量UI
-            if (PlayerHealthUI != null) PlayerHealthUI.text = Mathf.CeilToInt(playerCurrentHealth).ToString();
-            if (Slider != null) Slider.value = playerCurrentHealth;
+            playerCurrentHealth = 0;
+            IsPlayerDead = true;
+            Death();
+        }
+        else
+        {
+            //声音
+            playerAudio.Play();
         }
 
-
+        //更新玩家血量UI
+        if (PlayerHealthUI != null) PlayerHealthUI.text = Mathf.CeilToInt(playerCurrentHealth).ToString();
+        if (Slider != null) Slider.value = playerCurrentHealth;
     }
     private void Death()
     {

@@ -16,3 +16,5 @@ MonoBehaviour:
   damage: 20
   fireInterval: 0.15
   propForce: 5
+  critRate: 0.2
+  critMultiplier: 2

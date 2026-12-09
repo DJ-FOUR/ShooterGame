@@ -3,12 +3,11 @@ using UnityEngine;
 
 /// <summary>
 /// 波次刷怪器：按 WaveConfig 里的波次表，在多个刷怪点轮流生成敌人。
-/// 替代原来的 MyEnemyManager（固定 3 秒刷一只同种敌人）。
 /// </summary>
 public class MyWaveManager : MonoBehaviour
 {
     [Header("波次配置表")]
-    public WaveConfig waveConfig;
+    public WaveConfig waveConfig;   //波次配置
 
     [Header("刷怪点（留空则用本物体的位置）")]
     public Transform[] spawnPoints;
@@ -34,12 +33,14 @@ public class MyWaveManager : MonoBehaviour
 
     void Update()
     {
-        if (finished) return;
-
-        if (spawning)
+        //当前波次刷完
+        if (finished) return;       
+        //正在刷当前波次
+        if (spawning)               
         {
             UpdateSpawning();
         }
+        //开始刷下一波
         else
         {
             waitTimer -= Time.deltaTime;
@@ -47,7 +48,9 @@ public class MyWaveManager : MonoBehaviour
         }
     }
 
-    /// <summary>开下一波</summary>
+    /// <summary>
+    /// 开始刷下一波
+    /// </summary>
     void BeginNextWave()
     {
         waveIndex++;
@@ -56,18 +59,19 @@ public class MyWaveManager : MonoBehaviour
             finished = true;
             return;
         }
-
         spawnedInWave = 0;
         spawning = true;
         spawnTimer = 0f;   // 立刻刷第一只
 
         WaveEntry wave = waveConfig.waves[waveIndex];
 
-        // 通知界面：新一波开始了（界面自己决定怎么显示，管理器不关心）
+        // 启动波次开始的事件
         GameEvents.RaiseWaveStarted(waveIndex + 1, wave.waveName);
     }
 
-    /// <summary>刷本波剩余的敌人</summary>
+    /// <summary>
+    /// 刷本波剩余敌人
+    /// </summary>
     void UpdateSpawning()
     {
         WaveEntry wave = waveConfig.waves[waveIndex];
