@@ -27,12 +27,17 @@ public class SettingsPanel : BasePanel
         view.VolumeChanged -= OnVolumeChanged;
         view.VolumeChanged += OnVolumeChanged;
 
+        view.ViewChanged -= OnViewChanged;
+        view.ViewChanged += OnViewChanged;
+
         view.ResetRequested -= OnResetRequested;
         view.ResetRequested += OnResetRequested;
 
         // 用 Model 里的真实值刷新界面（不会触发 onValueChanged）
         AudioSettings settings = GetSettings();
         if (settings != null) view.SetVolumeValues(settings);
+
+        view.SetViewValues(ViewSettings.GetAll());
 
         bool inGame = SceneManager.GetActiveScene().name == "MainScene";
         view.SetMainMenuVisible(inGame);
@@ -43,12 +48,15 @@ public class SettingsPanel : BasePanel
         if (view != null)
         {
             view.VolumeChanged -= OnVolumeChanged;
+            view.ViewChanged -= OnViewChanged;
             view.ResetRequested -= OnResetRequested;
         }
 
         // 关面板时落盘，避免每拖动一次就写一次 PlayerPrefs
         AudioSettings settings = GetSettings();
         if (settings != null) settings.Save();
+
+        ViewSettings.Save();
     }
     /// <summary>
     /// 改变声音事件具体
@@ -67,10 +75,20 @@ public class SettingsPanel : BasePanel
     private void OnResetRequested()
     {
         AudioSettings settings = GetSettings();
-        if (settings == null) return;
+        if (settings != null)
+        {
+            settings.ResetToDefaults();
+            if (view != null) view.SetVolumeValues(settings);   // 让滑块跟着回去
+        }
 
-        settings.ResetToDefaults();
-        if (view != null) view.SetVolumeValues(settings);   // 让滑块跟着回去
+        ViewSettings.ResetAll();
+        if (view != null) view.SetViewValues(ViewSettings.GetAll());
+    }
+
+    /// <summary>视角滑块：写进存档，同时立刻改到场景里的相机上</summary>
+    private void OnViewChanged(int index, float value)
+    {
+        ViewSettings.Set(index, value);
     }
 
     /// <summary>AudioManager 是常驻单例；场景里直接跑某个场景时它可能不存在</summary>

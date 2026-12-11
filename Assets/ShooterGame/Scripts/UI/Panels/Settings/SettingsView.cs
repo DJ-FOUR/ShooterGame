@@ -19,6 +19,11 @@ public class SettingsView : MonoBehaviour
     public Slider[] audioSliders;     // 主音量 / 音乐 / 音效，顺序必须和 AudioChannel 一致
     public Text[] audioLabels;        // 右侧百分比文字
 
+    [Header("视角页")]
+    public Slider[] viewSliders;      // FOV / 俯视大小 / 过渡时长 / 灵敏度，顺序必须和 ViewSettings 一致
+    public Text[] viewLabels;         // 右侧数值文字
+    public string[] viewFormats;      // 每个滑块的显示格式，例如 "{0:F0}°"
+
     [Header("顶部按钮")]
     public GameObject mainMenuButton; // MAIN MENU 按钮，只在游戏场景显示
 
@@ -26,6 +31,9 @@ public class SettingsView : MonoBehaviour
     /// 音量滑块拖动事件
     /// </summary>
     public event Action<AudioChannel, float> VolumeChanged;
+
+    /// <summary>视角滑块拖动事件：（ViewSettings 下标, 新值）</summary>
+    public event Action<int, float> ViewChanged;
 
     /// <summary>
     /// 玩家点击恢复默认事件
@@ -45,6 +53,15 @@ public class SettingsView : MonoBehaviour
             int index = i;
             audioSliders[i].onValueChanged.AddListener(value => OnSliderChanged(index, value));
             UpdateLabel(index, audioSliders[i].value);
+        }
+
+        for (int i = 0; i < viewSliders.Length; i++)
+        {
+            if (viewSliders[i] == null) continue;
+
+            int index = i;
+            viewSliders[i].onValueChanged.AddListener(value => OnViewSliderChanged(index, value));
+            UpdateViewLabel(index, viewSliders[i].value);
         }
 
         ShowPage(0);
@@ -68,10 +85,7 @@ public class SettingsView : MonoBehaviour
         audioLabels[index].text = Mathf.RoundToInt(value * 100f) + "%";
     }
 
-    /// <summary>
-    /// 由 Presenter 调用：把 Model 里的真实值灌进滑块。
-    /// 用 SetValueWithoutNotify，避免 value 变化再触发 onValueChanged 形成回环。
-    /// </summary>
+    /// <summary>由 Presenter 调用：把 Model 里的真实值灌进滑块。</summary>
     public void SetVolumeValues(AudioSettings settings)
     {
         if (settings == null) return;
@@ -83,6 +97,36 @@ public class SettingsView : MonoBehaviour
             float value = settings.Get((AudioChannel)i);
             audioSliders[i].SetValueWithoutNotify(value);
             UpdateLabel(i, value);
+        }
+    }
+
+    /// <summary>视角滑块变化：更新数字并把事件抛给 Presenter</summary>
+    private void OnViewSliderChanged(int index, float value)
+    {
+        UpdateViewLabel(index, value);
+        ViewChanged?.Invoke(index, value);
+    }
+
+    private void UpdateViewLabel(int index, float value)
+    {
+        if (viewLabels == null || index >= viewLabels.Length) return;
+        if (viewLabels[index] == null) return;
+
+        string format = (viewFormats != null && index < viewFormats.Length) ? viewFormats[index] : "{0:F1}";
+        viewLabels[index].text = string.Format(format, value);
+    }
+
+    /// <summary>由 Presenter 调用：把存档里的视角值灌进滑块（不触发事件）</summary>
+    public void SetViewValues(float[] values)
+    {
+        if (values == null) return;
+
+        for (int i = 0; i < viewSliders.Length && i < values.Length; i++)
+        {
+            if (viewSliders[i] == null) continue;
+
+            viewSliders[i].SetValueWithoutNotify(values[i]);
+            UpdateViewLabel(i, values[i]);
         }
     }
 

@@ -1,0 +1,485 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 视角切换控制器（挂在 Main Camera 上）。
+/// 只负责“看”，不负责“走”和“打”：
+///   - 俯视模式：完全交给原来的 CameraFollow / PlayerMovement / MyPlayerShooting；
+///   - 第一人称：本脚本接管相机（鼠标转头），旧的三件套临时停用；
+///   - 切换：相机位置走贝塞尔弧线，朝向 Slerp，投影矩阵在“正交 ↔ 透视”之间插值，
+///           所以不会出现硬切跳变。
+///
+/// 设计约束：
+///   1. 相机 Transform 在任意时刻只有一个写手（本脚本或 CameraFollow）；
+///   2. 光标锁定只在本脚本里写，面板打开时自动释放；
+///   3. 过渡中不读任何游戏输入，避免两套逻辑抢 Rigidbody。
+/// </summary>
+[DisallowMultipleComponent]
+[RequireComponent(typeof(Camera))]
+public class ViewModeController : MonoBehaviour
+{
+    public enum ViewMode
+    {
+        TopDown,        // 现有俯视（正交）
+        FirstPerson     // 第一人称（透视）
+    }
+
+    [Header("切换")]
+    [Tooltip("切换视角的按键（Tab 已给数据面板、Esc 已给设置面板，别撞）")]
+    public KeyCode toggleKey = KeyCode.V;
+
+    [Tooltip("过渡时长（秒）")]
+    [Range(0.15f, 1.5f)]
+    public float transitionDuration = 0.5f;
+
+    [Tooltip("过渡弧线抬高（米）：让相机先俯冲再落到眼睛，避免直穿身体")]
+    public float arcHeight = 3f;
+
+    [Tooltip("过渡进度超过这个值时隐藏角色渲染，防止相机穿过自己")]
+    [Range(0f, 1f)]
+    public float hideBodyAt = 0.55f;
+
+    [Header("第一人称")]
+    [Tooltip("眼睛相对角色根节点（脚底）的高度")]
+    public float eyeHeight = 1.55f;
+
+    [Tooltip("第一人称视野")]
+    [Range(40f, 100f)]
+    public float fieldOfView = 70f;
+
+    [Tooltip("鼠标灵敏度（每单位鼠标轴转多少度），感觉慢了就调大")]
+    public float sensitivity = 2f;
+
+    [Header("第一人称武器")]
+    [Tooltip("相机下的静态网格武器（WeaponRoot）。留空则自动找 Main Camera 下名为 WeaponRoot 的子物体")]
+    public GameObject firstPersonWeapon;
+
+    [Tooltip("抬头/低头的角度限制，别给 90，会看到身体内部")]
+    public float minPitch = -80f;
+    public float maxPitch = 80f;
+
+    [Header("投影")]
+    [Tooltip("两种视角统一使用的近裁剪面，避免过渡时深度跳变")]
+    public float nearClipPlane = 0.1f;
+
+    [Tooltip("两种视角统一使用的远裁剪面")]
+    public float farClipPlane = 1000f;
+
+    /// <summary>当前模式（过渡中保持切换前的值）</summary>
+    public ViewMode CurrentMode { get; private set; } = ViewMode.TopDown;
+
+    /// <summary>是否正在过渡</summary>
+    public bool IsTransitioning { get; private set; }
+
+    private Camera cam;
+    private CameraFollow cameraFollow;
+    private Transform player;
+    private PlayerMovement playerMovement;
+    private MyPlayerShooting playerShooting;
+    private MyPlayerHealth playerHealth;
+    private FirstPersonMovement firstPersonMovement;
+    private FirstPersonShooting firstPersonShooting;
+    private Renderer[] bodyRenderers;
+
+    // 俯视模式的“家”：由启动时的相机位置反推，保证切回来时严丝合缝
+    private Vector3 topDownOffset;
+    private Quaternion topDownRotation = Quaternion.identity;
+    private float orthoSize = 4.5f;
+
+    private float yaw;
+    private float pitch;
+
+    private void Awake()
+    {
+        cam = GetComponent<Camera>();
+        cameraFollow = GetComponent<CameraFollow>();
+
+        // 统一近远裁剪面：两个投影矩阵用同一组 near/far，混合时才不会出现深度跳变
+        cam.nearClipPlane = nearClipPlane;
+        cam.farClipPlane = farClipPlane;
+        orthoSize = cam.orthographicSize;
+
+        ResolvePlayer();
+    }
+
+    private void Start()
+    {
+        if (cam == null || player == null)
+        {
+            Debug.LogError("[ViewMode] 找不到 Main Camera 或 Tag=Player 的角色，视角切换已停用");
+            enabled = false;
+            return;
+        }
+
+        // 记录俯视模式的固定偏移（CameraFollow 的 offset 也是这么算的）
+        topDownOffset = cam.transform.position - player.position;
+        topDownRotation = cam.transform.rotation;
+        orthoSize = cam.orthographicSize;
+
+        // 读存档的视角设置（第一次运行以 Inspector 里的值为默认）
+        ViewSettings.EnsureDefaults(fieldOfView, orthoSize, transitionDuration, sensitivity);
+        fieldOfView = ViewSettings.Get(ViewSettings.Fov);
+        orthoSize = ViewSettings.Get(ViewSettings.OrthoSize);
+        transitionDuration = ViewSettings.Get(ViewSettings.Transition);
+        sensitivity = ViewSettings.Get(ViewSettings.Sensitivity);
+        cam.orthographicSize = orthoSize;
+
+        SetBodyVisible(true);
+        SetCursorLocked(false);
+
+        // 第一人称的移动脚本默认关掉，只在第一人称模式里由本脚本打开
+        SetFirstPersonLogicEnabled(false);
+
+        // 第一人称武器只在第一人称显示（俯视时它会正好挡在相机前）
+        ResolveWeapon();
+        SetWeaponVisible(false);
+    }
+
+    private void Update()
+    {
+        if (cam == null || player == null) return;
+
+        // 死亡后自动回到俯视：就算设置面板开着也要回，玩家不该死在第一人称里
+        if (!IsTransitioning && CurrentMode == ViewMode.FirstPerson && IsPlayerDead())
+        {
+            StartCoroutine(TransitionToTopDown());
+            return;
+        }
+
+        if (IsTransitioning) return;
+
+        // 面板打开时：不读视角输入，并把光标还给 UI
+        if (GameRoot.IsModalPanelOpen)
+        {
+            SetCursorLocked(false);
+            return;
+        }
+
+        if (CurrentMode == ViewMode.FirstPerson)
+        {
+            float mouseX = Input.GetAxisRaw("Mouse X") * sensitivity;
+            float mouseY = Input.GetAxisRaw("Mouse Y") * sensitivity;
+            yaw += mouseX;
+            pitch = Mathf.Clamp(pitch - mouseY, minPitch, maxPitch);
+        }
+
+        if (Input.GetKeyDown(toggleKey))
+            ToggleView();
+
+        // 面板关掉后自动把光标收回第一人称
+        SetCursorLocked(CurrentMode == ViewMode.FirstPerson);
+    }
+
+    private void LateUpdate()
+    {
+        if (IsTransitioning || CurrentMode != ViewMode.FirstPerson || player == null) return;
+
+        // 第一人称：眼睛位置 + 相机朝向完全由 yaw/pitch 决定
+        Vector3 eye = player.position + Vector3.up * eyeHeight;
+        cam.transform.SetPositionAndRotation(eye, Quaternion.Euler(pitch, yaw, 0f));
+        cam.fieldOfView = fieldOfView;
+    }
+
+    private void OnDisable()
+    {
+        SetCursorLocked(false);
+    }
+
+    /// <summary>外部（UI 按钮 / 调试）也能调用</summary>
+    public void ToggleView()
+    {
+        if (IsTransitioning || player == null || cam == null) return;
+
+        // 死了就锁死在俯视，不让再切回第一人称
+        if (IsPlayerDead()) return;
+
+        if (CurrentMode == ViewMode.TopDown)
+            StartCoroutine(TransitionToFirstPerson());
+        else
+            StartCoroutine(TransitionToTopDown());
+    }
+
+    private bool IsPlayerDead()
+    {
+        return playerHealth != null && playerHealth.IsPlayerDead;
+    }
+
+    /// <summary>
+    /// 开火后坐力：直接改 yaw/pitch，视角会真的往上走，需要玩家自己压枪。
+    /// 只在第一人称生效，过渡中忽略。
+    /// </summary>
+    public void AddRecoil(float verticalDegrees, float horizontalDegrees)
+    {
+        if (IsTransitioning || CurrentMode != ViewMode.FirstPerson) return;
+
+        pitch = Mathf.Clamp(pitch - verticalDegrees, minPitch, maxPitch);
+        yaw += horizontalDegrees;
+    }
+
+    // ─────────────────────── 视角设置（设置面板调用） ───────────────────────
+
+    public void SetFieldOfView(float value)
+    {
+        fieldOfView = Mathf.Clamp(value, 40f, 110f);
+        if (cam != null && CurrentMode == ViewMode.FirstPerson && !IsTransitioning)
+            cam.fieldOfView = fieldOfView;
+    }
+
+    public void SetOrthoSize(float value)
+    {
+        orthoSize = Mathf.Clamp(value, 1f, 12f);
+        if (cam != null && CurrentMode == ViewMode.TopDown && !IsTransitioning)
+            cam.orthographicSize = orthoSize;
+    }
+
+    public void SetTransitionDuration(float value)
+    {
+        transitionDuration = Mathf.Clamp(value, 0.1f, 2f);
+    }
+
+    public void SetSensitivity(float value)
+    {
+        sensitivity = Mathf.Clamp(value, 0.1f, 20f);
+    }
+
+    // ─────────────────────────── 过渡 ───────────────────────────
+
+    private IEnumerator TransitionToFirstPerson()
+    {
+        IsTransitioning = true;
+        SetCursorLocked(true);
+
+        // 1) 先停掉旧的相机/移动/射击，保证相机 Transform 只有一个写手
+        SetTopDownComponentsEnabled(false);
+
+        // 2) 记录起点，算出终点
+        Vector3 fromPos = cam.transform.position;
+        Quaternion fromRot = cam.transform.rotation;
+        Vector3 eyePos = player.position + Vector3.up * eyeHeight;
+        Vector3 control = (fromPos + eyePos) * 0.5f + Vector3.up * arcHeight;
+
+        // 进入第一人称时，先朝角色当前朝向看，俯仰归零
+        yaw = player.eulerAngles.y;
+        pitch = 0f;
+        Quaternion toRot = Quaternion.Euler(pitch, yaw, 0f);
+
+        // 3) 投影：正交 → 透视
+        Matrix4x4 fromMatrix;
+        Matrix4x4 toMatrix;
+        BeginProjectionBlend(true, out fromMatrix, out toMatrix);
+
+        // 4) 逐帧插值（用 unscaledDeltaTime，避免暂停时卡在半路）
+        float elapsed = 0f;
+        while (elapsed < transitionDuration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / transitionDuration);
+            float e = Mathf.SmoothStep(0f, 1f, t);
+
+            cam.transform.SetPositionAndRotation(
+                Bezier(fromPos, control, eyePos, e),
+                Quaternion.Slerp(fromRot, toRot, e));
+
+            cam.projectionMatrix = LerpMatrix(fromMatrix, toMatrix, e);
+
+            // 相机快贴到身体时再隐藏，避免从俯视视角看到角色突然消失
+            SetBodyVisible(e < hideBodyAt);
+
+            yield return null;
+        }
+
+        // 5) 收尾：让透视相机接管，并打开第一人称移动
+        FinishPerspective(eyePos, toRot);
+        CurrentMode = ViewMode.FirstPerson;
+        IsTransitioning = false;
+        SetFirstPersonLogicEnabled(true);
+        SetWeaponVisible(true);
+    }
+
+    private IEnumerator TransitionToTopDown()
+    {
+        IsTransitioning = true;
+
+        // 0) 过渡期间两套玩家逻辑都停，避免抢 Rigidbody
+        SetFirstPersonLogicEnabled(false);
+        SetWeaponVisible(false);
+
+        // 1) 角色先显形，相机是“拉远”，看得见自己才对
+        SetBodyVisible(true);
+
+        // 2) 起点 = 当前第一人称位置；终点 = 启动时记录的俯视“家”
+        Vector3 fromPos = cam.transform.position;
+        Quaternion fromRot = cam.transform.rotation;
+        Vector3 homePos = player.position + topDownOffset;
+        Vector3 control = (fromPos + homePos) * 0.5f + Vector3.up * arcHeight;
+
+        // 3) 投影：透视 → 正交
+        Matrix4x4 fromMatrix;
+        Matrix4x4 toMatrix;
+        BeginProjectionBlend(false, out fromMatrix, out toMatrix);
+
+        float elapsed = 0f;
+        while (elapsed < transitionDuration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / transitionDuration);
+            float e = Mathf.SmoothStep(0f, 1f, t);
+
+            cam.transform.SetPositionAndRotation(
+                Bezier(fromPos, control, homePos, e),
+                Quaternion.Slerp(fromRot, topDownRotation, e));
+
+            cam.projectionMatrix = LerpMatrix(fromMatrix, toMatrix, e);
+
+            yield return null;
+        }
+
+        // 4) 收尾：恢复真正的正交相机，交还给 CameraFollow
+        FinishOrtho(homePos, topDownRotation);
+        CurrentMode = ViewMode.TopDown;
+        IsTransitioning = false;
+
+        SetTopDownComponentsEnabled(true);
+        SetCursorLocked(false);
+    }
+
+    // ─────────────────────── 投影矩阵混合 ───────────────────────
+
+    /// <summary>
+    /// 开始一次投影混合：先算好两端矩阵，并立刻把“起点矩阵”赋给相机，
+    /// 这样第一帧画面和切换前完全一致，不会闪。
+    /// </summary>
+    private void BeginProjectionBlend(bool enteringFirstPerson, out Matrix4x4 from, out Matrix4x4 to)
+    {
+        // 手动指定矩阵前必须先关掉原生正交，否则会被相机设置覆盖
+        cam.orthographic = false;
+        cam.fieldOfView = fieldOfView;
+
+        float aspect = cam.aspect;
+        Matrix4x4 ortho = Matrix4x4.Ortho(
+            -orthoSize * aspect, orthoSize * aspect,
+            -orthoSize, orthoSize,
+            nearClipPlane, farClipPlane);
+        Matrix4x4 persp = Matrix4x4.Perspective(fieldOfView, aspect, nearClipPlane, farClipPlane);
+
+        from = enteringFirstPerson ? ortho : persp;
+        to = enteringFirstPerson ? persp : ortho;
+        cam.projectionMatrix = from;
+    }
+
+    private void FinishPerspective(Vector3 position, Quaternion rotation)
+    {
+        cam.transform.SetPositionAndRotation(position, rotation);
+        cam.orthographic = false;
+        cam.fieldOfView = fieldOfView;
+        cam.ResetProjectionMatrix();
+    }
+
+    private void FinishOrtho(Vector3 position, Quaternion rotation)
+    {
+        cam.transform.SetPositionAndRotation(position, rotation);
+        cam.orthographic = true;
+        cam.orthographicSize = orthoSize;
+        cam.ResetProjectionMatrix();
+    }
+
+    // ─────────────────────────── 工具 ───────────────────────────
+
+    private static Vector3 Bezier(Vector3 a, Vector3 b, Vector3 c, float t)
+    {
+        float u = 1f - t;
+        return u * u * a + 2f * u * t * b + t * t * c;
+    }
+
+    /// <summary>矩阵逐元素插值（Unity 的 Matrix4x4 没有内置 Lerp）</summary>
+    private static Matrix4x4 LerpMatrix(Matrix4x4 a, Matrix4x4 b, float t)
+    {
+        Matrix4x4 result = new Matrix4x4();
+        for (int i = 0; i < 16; i++)
+            result[i] = Mathf.Lerp(a[i], b[i], t);
+        return result;
+    }
+
+    private void SetTopDownComponentsEnabled(bool value)
+    {
+        if (cameraFollow != null) cameraFollow.enabled = value;
+
+        // 玩家已经死亡时不要把人“复活”：Death() 关掉的两个组件保持关闭
+        bool enablePlayerComponents = value && (playerHealth == null || !playerHealth.IsPlayerDead);
+        if (playerMovement != null) playerMovement.enabled = enablePlayerComponents;
+        if (playerShooting != null) playerShooting.enabled = enablePlayerComponents;
+    }
+
+    /// <summary>第一人称的移动/射击逻辑只在第一人称模式里打开</summary>
+    private void SetFirstPersonLogicEnabled(bool value)
+    {
+        bool allow = value && (playerHealth == null || !playerHealth.IsPlayerDead);
+
+        if (firstPersonMovement != null) firstPersonMovement.enabled = allow;
+        if (firstPersonShooting != null) firstPersonShooting.enabled = allow;
+    }
+
+    /// <summary>自动找相机下的 WeaponRoot（也可以在 Inspector 里手动指定）</summary>
+    private void ResolveWeapon()
+    {
+        if (firstPersonWeapon != null) return;
+
+        Transform root = cam.transform.Find("WeaponRoot");
+        if (root != null) firstPersonWeapon = root.gameObject;
+    }
+
+    private void SetWeaponVisible(bool visible)
+    {
+        if (firstPersonWeapon == null) return;
+        firstPersonWeapon.SetActive(visible);
+    }
+
+    private void SetBodyVisible(bool visible)
+    {
+        if (bodyRenderers == null) return;
+        for (int i = 0; i < bodyRenderers.Length; i++)
+        {
+            if (bodyRenderers[i] != null) bodyRenderers[i].enabled = visible;
+        }
+    }
+
+    private void SetCursorLocked(bool locked)
+    {
+        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+        Cursor.visible = !locked;
+    }
+
+    /// <summary>找角色，并收集需要隐藏的渲染器（身体 + 枪的蒙皮网格）</summary>
+    private void ResolvePlayer()
+    {
+        GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
+        if (playerObject == null) return;
+
+        player = playerObject.transform;
+        playerMovement = playerObject.GetComponent<PlayerMovement>();
+        playerShooting = playerObject.GetComponentInChildren<MyPlayerShooting>(true);
+        playerHealth = playerObject.GetComponent<MyPlayerHealth>();
+
+        // 第一人称移动/射击：预制体里挂了就用它；没挂就运行时补一个，
+        // 保证“按 V 切过去就能走、能打”，不依赖场景/预制体的手工挂载。
+        firstPersonMovement = playerObject.GetComponent<FirstPersonMovement>();
+        if (firstPersonMovement == null)
+            firstPersonMovement = playerObject.AddComponent<FirstPersonMovement>();
+
+        firstPersonShooting = playerObject.GetComponent<FirstPersonShooting>();
+        if (firstPersonShooting == null)
+            firstPersonShooting = playerObject.AddComponent<FirstPersonShooting>();
+
+        List<Renderer> renderers = new List<Renderer>();
+        foreach (Renderer r in playerObject.GetComponentsInChildren<Renderer>(true))
+        {
+            // 只收网格类渲染器：LineRenderer/ParticleSystemRenderer 留给射击特效。
+            // 角色身上那把第三人称的枪（Player/Gun）也在这里被收进来，
+            // 第一人称时一并隐藏——第一人称的枪是相机下的 WeaponRoot。
+            if (r is SkinnedMeshRenderer || r is MeshRenderer)
+                renderers.Add(r);
+        }
+        bodyRenderers = renderers.ToArray();
+    }
+}

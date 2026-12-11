@@ -106,13 +106,16 @@ public static class SettingsBuilder
             prt.offsetMax = new Vector2(0f, -70f);
         }
 
-        // ---------- GRAPHICS ----------
-        MakeDropdownRow(pages[0], 0, "分辨率", new[] { "1920 x 1080", "2560 x 1440", "1280 x 720" });
-        MakeDropdownRow(pages[0], 1, "显示模式", new[] { "全屏", "窗口", "无边框" });
-        MakeDropdownRow(pages[0], 2, "画质预设", new[] { "低", "中", "高", "极致" });
-        MakeToggleRow(pages[0], 3, "垂直同步", true);
-        MakeToggleRow(pages[0], 4, "屏幕震动", true);
-        MakeDropdownRow(pages[0], 5, "帧率上限", new[] { "30 帧", "60 帧", "120 帧", "不限" });
+        // ---------- GRAPHICS（视角设置，顺序必须和 ViewSettings 一致） ----------
+        Slider[] viewSliders = new Slider[ViewSettings.Count];
+        Text[] viewLabels = new Text[ViewSettings.Count];
+        string[] viewRowLabels = { "第一人称视野", "俯视视野大小", "视角切换时长", "鼠标灵敏度" };
+        for (int i = 0; i < ViewSettings.Count; i++)
+        {
+            MakeViewSliderRow(pages[0], i, viewRowLabels[i],
+                ViewSettings.Min[i], ViewSettings.Max[i], ViewSettings.Defaults[i],
+                ViewSettings.Formats[i], out viewSliders[i], out viewLabels[i]);
+        }
 
         // ---------- AUDIO ----------
         // 顺序必须和 AudioChannel 枚举一致：Master / Music / Sfx
@@ -168,6 +171,9 @@ public static class SettingsBuilder
         view.pageTitles = new[] { "图形设置", "音频设置", "操控设置", "玩法设置" };
         view.audioSliders = audioSliders;
         view.audioLabels = audioLabels;
+        view.viewSliders = viewSliders;
+        view.viewLabels = viewLabels;
+        view.viewFormats = ViewSettings.Formats;
         view.mainMenuButton = menuBtn.gameObject;
 
         // ---------- 初始状态 ----------
@@ -400,6 +406,37 @@ public static class SettingsBuilder
         vrt.pivot = new Vector2(1f, 0.5f);
         vrt.anchoredPosition = new Vector2(-6f, 0f);
         vrt.sizeDelta = new Vector2(70f, 30f);
+    }
+
+    /// <summary>视角滑块：真实区间 + 数值文字（和 MakeSliderRow 的区别是不用 0~1 百分比）</summary>
+    private static void MakeViewSliderRow(GameObject page, int index, string label,
+        float min, float max, float value, string format,
+        out Slider slider, out Text valueLabel)
+    {
+        Transform slot = MakeRow(page, index, label);
+
+        GameObject sl = DefaultControls.CreateSlider(_res);
+        sl.name = "Slider_View" + index;
+        sl.transform.SetParent(slot, false);
+
+        RectTransform rt = sl.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 0f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.offsetMin = new Vector2(0f, 8f);
+        rt.offsetMax = new Vector2(-110f, -8f);
+
+        slider = sl.GetComponent<Slider>();
+        slider.minValue = min;
+        slider.maxValue = max;
+        slider.value = value;
+
+        valueLabel = AddText(slot, string.Format(format, value), 20, TextAnchor.MiddleRight);
+        RectTransform vrt = valueLabel.rectTransform;
+        vrt.anchorMin = new Vector2(1f, 0f);
+        vrt.anchorMax = new Vector2(1f, 1f);
+        vrt.pivot = new Vector2(1f, 0.5f);
+        vrt.anchoredPosition = new Vector2(-6f, 0f);
+        vrt.sizeDelta = new Vector2(100f, 30f);
     }
 
     private static void MakeKeyRow(GameObject page, int index, string label, string key)
