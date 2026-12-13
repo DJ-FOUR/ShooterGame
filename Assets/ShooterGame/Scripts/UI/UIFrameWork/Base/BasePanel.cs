@@ -28,6 +28,13 @@ public abstract class BasePanel
     /// </summary>
     public bool IsModal { get; set; } = true;
 
+    /// <summary>
+    /// 是否允许用 Esc 关闭。
+    /// true ：Esc 正常关闭栈顶（设置面板、确认框）；
+    /// false：Esc 无效，必须点面板里的按钮才能离开（结算面板）。
+    /// </summary>
+    public bool AllowEscapeClose { get; set; } = true;
+
     protected BasePanel(UIType type)
     {
         UIInfo = type;

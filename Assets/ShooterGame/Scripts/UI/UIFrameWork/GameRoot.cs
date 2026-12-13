@@ -59,10 +59,10 @@ public class GameRoot : MonoBehaviour
         //检测到“esc”按下
         if (!Input.GetKeyDown(KeyCode.Escape)) return;
 
-        // 已有设置面板就关闭最上方的面板
+        // 已有面板就关闭最上方的面板（结算面板不允许 Esc 关闭）
         if (!Panels.IsEmpty)
         {
-            Panels.Pop();
+            if (Panels.Top.AllowEscapeClose) Panels.Pop();
             return;
         }
         //打开设置面板

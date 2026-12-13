@@ -66,6 +66,12 @@ public class ViewModeController : MonoBehaviour
     [Tooltip("两种视角统一使用的远裁剪面")]
     public float farClipPlane = 1000f;
 
+    [Header("启动设置")]
+    [Tooltip("【开发阶段默认勾选】每次启动都以 Inspector 里的值为准，PlayerPrefs 存档会被直接覆盖。\n" +
+             "改完参数关掉 Play 再进就生效，不用清存档。\n" +
+             "发布前取消勾选：玩家在设置面板里的调整才会跨启动保留。")]
+    public bool forceInspectorValues = true;
+
     /// <summary>当前模式（过渡中保持切换前的值）</summary>
     public ViewMode CurrentMode { get; private set; } = ViewMode.TopDown;
 
@@ -117,8 +123,9 @@ public class ViewModeController : MonoBehaviour
         topDownRotation = cam.transform.rotation;
         orthoSize = cam.orthographicSize;
 
-        // 读存档的视角设置（第一次运行以 Inspector 里的值为默认）
-        ViewSettings.EnsureDefaults(fieldOfView, orthoSize, transitionDuration, sensitivity);
+        // 读视角设置：Inspector 是"作者意图"，PlayerPrefs 是"玩家微调"。
+        // EnsureDefaults 会比较两者，决定这次启动该听谁的（详见 ViewSettings 里的注释）
+        ViewSettings.EnsureDefaults(fieldOfView, orthoSize, transitionDuration, sensitivity, forceInspectorValues);
         fieldOfView = ViewSettings.Get(ViewSettings.Fov);
         orthoSize = ViewSettings.Get(ViewSettings.OrthoSize);
         transitionDuration = ViewSettings.Get(ViewSettings.Transition);
@@ -228,7 +235,8 @@ public class ViewModeController : MonoBehaviour
 
     public void SetOrthoSize(float value)
     {
-        orthoSize = Mathf.Clamp(value, 1f, 12f);
+        // 上下限统一从 ViewSettings 取，避免这里 1~12、存档那边 3~7 两套范围互相打架
+        orthoSize = Mathf.Clamp(value, ViewSettings.Min[ViewSettings.OrthoSize], ViewSettings.Max[ViewSettings.OrthoSize]);
         if (cam != null && CurrentMode == ViewMode.TopDown && !IsTransitioning)
             cam.orthographicSize = orthoSize;
     }

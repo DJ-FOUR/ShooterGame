@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -18,6 +18,9 @@ public class MyWaveManager : MonoBehaviour
     private float waitTimer;         // 距离下一波开始的倒计时
     private bool spawning;           // 是否正在刷本波
     private bool finished;           // 所有波次是否已刷完
+
+    /// <summary>所有波次是否都已刷完（不代表场上敌人已清空，结算判定要用两个条件）</summary>
+    public bool IsFinished => finished;
 
     void Start()
     {

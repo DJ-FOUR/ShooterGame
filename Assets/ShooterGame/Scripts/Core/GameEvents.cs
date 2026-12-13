@@ -30,4 +30,15 @@ public static class GameEvents
     {
         if (DamageDealt != null) DamageDealt(worldPos, amount, isCrit);
     }
+
+    /// <summary>
+    /// 第一人称命中敌人：(是否暴击)。射击逻辑发，准星反馈用。
+    /// 只表示"这一枪打中了敌人"，不参与伤害结算，订阅者可以有多个。
+    /// </summary>
+    public static event Action<bool> HitConfirmed;
+
+    public static void RaiseHitConfirmed(bool isCrit)
+    {
+        if (HitConfirmed != null) HitConfirmed(isCrit);
+    }
 }
