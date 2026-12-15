@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -7,10 +7,18 @@ using UnityEngine.UI;
 public class StartUIManager : MonoBehaviour
 {
 
-    public void OnButtonClick()
+    // 单人：和原来一样，直接进入游戏场景
+    public void OnSinglePlayerButtonClick()
     {
         SceneManager.LoadScene("MainScene");
     }
+
+    // 多人：先进入开房间/加入房间的大厅
+    public void OnMultiplayerButtonClick()
+    {
+        SceneManager.LoadScene("LobbyScene");
+    }
+
     public void QuitGame()
     {
         Application.Quit();

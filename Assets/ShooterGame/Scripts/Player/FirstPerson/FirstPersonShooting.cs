@@ -96,6 +96,8 @@ public class FirstPersonShooting : MonoBehaviour
         if (viewCamera == null && Camera.main != null)
             viewCamera = Camera.main.transform;
 
+        ResolveMuzzleReferences();
+
         cam = viewCamera != null ? viewCamera.GetComponent<Camera>() : null;
         viewMode = viewCamera != null ? viewCamera.GetComponent<ViewModeController>() : null;
 
@@ -105,6 +107,34 @@ public class FirstPersonShooting : MonoBehaviour
 
         if (muzzle == null || tracer == null || muzzleLight == null || gunAudio == null || muzzleFlash == null)
             Debug.LogWarning("[FirstPersonShooting] 枪口特效引用没配全，请检查 WeaponRoot/Muzzle 上的 LineRenderer / Light / AudioSource / ParticleSystem", this);
+    }
+
+    /// <summary>
+    /// 枪口特效挂在场景的 Main Camera/WeaponRoot/Muzzle 下（不在玩家预制体里），
+    /// 从预制体生成玩家时这些序列化引用是空的，这里按层级自动补全。
+    /// Inspector 里已经指定的引用保持不动。
+    /// </summary>
+    private void ResolveMuzzleReferences()
+    {
+        if (viewCamera == null) return;
+        if (muzzle != null && tracer != null && muzzleLight != null && gunAudio != null && muzzleFlash != null)
+            return;
+
+        Transform weaponRoot = viewCamera.Find("WeaponRoot");
+        if (weaponRoot == null) return;
+
+        Transform muzzleTransform = weaponRoot.Find("Muzzle");
+        if (muzzleTransform == null) return;
+
+        if (muzzle == null) muzzle = muzzleTransform;
+        if (tracer == null) tracer = muzzleTransform.GetComponent<LineRenderer>();
+        if (muzzleLight == null) muzzleLight = muzzleTransform.GetComponent<Light>();
+        if (gunAudio == null) gunAudio = muzzleTransform.GetComponent<AudioSource>();
+        if (muzzleFlash == null)
+        {
+            Transform gunParticles = muzzleTransform.Find("GunParticles");
+            if (gunParticles != null) muzzleFlash = gunParticles.GetComponent<ParticleSystem>();
+        }
     }
 
     private void Update()

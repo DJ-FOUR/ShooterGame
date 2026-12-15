@@ -53,6 +53,27 @@ public class MyPlayerHealth : MonoBehaviour
         playerMovement = GetComponent<PlayerMovement>();
     }
 
+    /// <summary>
+    /// 运行时由 GameManager 调用：把场景里的 UI 引用绑定到玩家身上。
+    /// 预制体无法引用场景 UI，所以 Awake 里这些字段可能是空的；
+    /// 绑定后要把血条上限和初始血量补刷新一次。
+    /// </summary>
+    public void BindUI(Text healthText, Image damageImage, Slider healthSlider)
+    {
+        PlayerHealthUI = healthText;
+        DamageImage = damageImage;
+        Slider = healthSlider;
+
+        if (Slider != null)
+        {
+            Slider.maxValue = maxHealth;
+            Slider.value = playerCurrentHealth;
+        }
+
+        if (PlayerHealthUI != null)
+            PlayerHealthUI.text = Mathf.CeilToInt(playerCurrentHealth).ToString();
+    }
+
 
     void Update()
     {

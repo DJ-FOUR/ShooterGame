@@ -83,13 +83,13 @@ Light:
     serializedVersion: 2
     m_Bits: 4294967295
   m_RenderingLayerMask: 1
-  m_Lightmapping: 1
+  m_Lightmapping: 4
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
   m_BounceIntensity: 1
   m_ColorTemperature: 6570
   m_UseColorTemperature: 0
-  m_BoundingSphereOverride: {x: 1.02e-43, y: 2.1e-44, z: 6.624e-42, w: 0}
+  m_BoundingSphereOverride: {x: 6.57e-43, y: 7.1e-44, z: 0, w: -3805.4277}
   m_UseBoundingSphereOverride: 0
   m_UseViewFrustumForShadowCasterCull: 1
   m_ShadowRadius: 0
@@ -205,6 +205,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 100078, guid: f1d84cc28597f5641a3d9cbc4df7e306, type: 3}
       insertIndex: -1
       addedObject: {fileID: 837854316597655000}
+    - targetCorrespondingSourceObject: {fileID: 100078, guid: f1d84cc28597f5641a3d9cbc4df7e306, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: -5519237903457859220}
     - targetCorrespondingSourceObject: {fileID: 100006, guid: f1d84cc28597f5641a3d9cbc4df7e306, type: 3}
       insertIndex: -1
       addedObject: {fileID: 4364751861896039856}
@@ -424,7 +427,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   ScoresText: {fileID: 0}
-  PunchSize: 1
+  PunchSize: 2
   PunchDuration: 0.2
 --- !u!114 &1268451579439210279
 MonoBehaviour:
@@ -454,17 +457,41 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   weapon: {fileID: 0}
   range: 100
-  flashDuration: 0.05
+  flashDuration: 0.01
   recoilPitch: 0.8
   recoilYawRandom: 0.25
   weaponKickDistance: 0.03
   weaponKickAngle: 4
   weaponKickRecover: 0.1
-  muzzleFlash: {fileID: 19800000, guid: 0bd11145ced4539458f937fc4609544a, type: 3}
+  muzzle: {fileID: 0}
+  tracer: {fileID: 0}
+  muzzleLight: {fileID: 0}
+  gunAudio: {fileID: 0}
+  muzzleFlash: {fileID: 0}
   hitEffect: {fileID: 19800000, guid: ef39ae7291c751249b296f00bf6fb042, type: 3}
   hitEffectLifetime: 2
   viewCamera: {fileID: 0}
-  muzzle: {fileID: 0}
+--- !u!114 &-5519237903457859220
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7392251274869972638}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  GlobalObjectIdHash: 2384532181
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
 --- !u!1 &7392251274869972694 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 100006, guid: f1d84cc28597f5641a3d9cbc4df7e306, type: 3}
@@ -492,12 +519,12 @@ Light:
   m_GameObject: {fileID: 7392251274869972694}
   m_Enabled: 0
   serializedVersion: 10
-  m_Type: 2
+  m_Type: 0
   m_Shape: 0
   m_Color: {r: 0.8254717, g: 0.7200765, b: 0.18300551, a: 1}
-  m_Intensity: 1
-  m_Range: 11
-  m_SpotAngle: 43.07
+  m_Intensity: 2.02
+  m_Range: 27.051796
+  m_SpotAngle: 40.5
   m_InnerSpotAngle: 20.04
   m_CookieSize: 10
   m_Shadows:
