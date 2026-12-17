@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 public class PlayerMovement : MonoBehaviour
 {
@@ -22,6 +22,10 @@ public class PlayerMovement : MonoBehaviour
         MyPlayerHealth health = GetComponent<MyPlayerHealth>();
         PlayerConfig config = health != null ? health.Config : null;
         speed = (config != null) ? config.moveSpeed : DefaultSpeed;
+    }
+    public void Start()
+    {
+        
     }
 
     private void Update()

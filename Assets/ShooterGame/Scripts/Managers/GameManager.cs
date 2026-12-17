@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
@@ -68,42 +68,4 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    public void OnStartServerBtnClick()
-    {
-        if (NetworkManager.Singleton.StartServer())
-        {
-            Debug.Log("start server suc");
-        }
-        else
-        {
-            Debug.Log("start server fail");
-        }
-    }
-    public void OnStartClientBtnClick()
-    {
-        if (NetworkManager.Singleton.StartClient())
-        {
-            Debug.Log("start client suc");
-        }
-        else
-        {
-            Debug.Log("start client fail");
-        }
-    }
-    public void OnStartHostBtnClick()
-    {
-        if (NetworkManager.Singleton.StartHost())
-        {
-            Debug.Log("start host suc");
-        }
-        else
-        {
-            Debug.Log("start host fail");
-        }
-    }
-    public void OnShutdownNetworkBtnClick()
-    {
-        NetworkManager.Singleton.Shutdown();
-        Debug.Log("shut down network");
-    }
 }

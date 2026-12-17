@@ -1,12 +1,51 @@
 # NGO 多人联机实现步骤
 
-> 状态：计划文档（2026-12-15），**尚未实施**
+> 状态：阶段 1 实现完成；阶段 2 进行中（3.1 已实现，3.2 进行中；下一步完成 3.2）——2026-12-16 更新
 > 项目环境：Unity 2022.3.62f3c1，Netcode for GameObjects 1.12.2，Unity Transport 1.5.0
 > 目标：在保留现有单机玩法的前提下，用 NGO 实现局域网/直连 IP 的多人合作波次射击游戏。
+>
+> 说明：本文已按实际开发中验证过的流程调整，新增「当前进展与实施调整」小节。阶段 1 的实现已完成，2.4 的实测验收项仍待按测试结果逐项勾选。
 
 ---
 
-## 0. 当前基线（已核实）
+## 0. 当前进展与实施调整（2026-12-16）
+
+### 当前进度
+
+- **阶段 1：实现完成**（LobbyManager 挂载与接线、StartHost/StartClient/Shutdown、IP 校验、具名回调与退订、NetworkManager 常驻与离开清理）。实测验收项见 2.4，需按真实双实例测试结果勾选。
+- **阶段 2：进行中**
+  - [x] 3.1 联机场景切换（房主调用网络场景管理器，客户端自动跟随加载 MainScene）
+  - [ ] 3.2 玩家所有权与输入隔离：**PlayerPrefab 已恢复为 Player.prefab，但 PlayerNetworkSetup 尚未创建和挂载**，输入隔离还没生效
+  - [ ] 3.3 本地玩家绑定
+  - [ ] 3.4 相机、视角和 UI 晚绑定
+  - [ ] 3.5 位置/朝向同步
+
+> 当前 PlayerPrefab 已经重新赋值，但 3.2 的所有权脚本尚未完成；此时直接开房会生成玩家且输入组件仍是启用的。下一步应优先完成 3.2；在 3.4 完成前不要启用 Owner 输入并进入 MainScene 测试。
+
+### 与原计划的差异（重要）
+
+1. **PlayerPrefab 的设置时机后移**
+   原计划阶段 1 就设置 `NetworkManager.PlayerPrefab`。实际发现：只要设置了它，NGO 会在**连接成功时**就自动生成玩家（此时还在 LobbyScene），而且房主自己的玩家也是 `IsOwner`。在还没有所有权脚本时，这会导致在大厅点击 UI 也会触发射击。因此阶段 1 先设为 `None`，到阶段 2 配好 `PlayerNetworkSetup` 后再恢复。
+2. **NetworkPrefabsLists 暂不配置**
+   阶段 1 保持空列表，仅通过 `PlayerPrefab` 自动生成玩家。后续进入阶段 3、需要服务器动态 Spawn 敌人时，再配置网络预制体列表，并加入 Player 和所有敌人预制体。
+3. **ServerListenAddress 由代码设置**
+   场景里 `UnityTransport` 的序列化值保持 `127.0.0.1`；每次 `OnCreateRoomClick()` 都通过 `SetConnectionData("127.0.0.1", 7777, "0.0.0.0")` 覆盖。不需要在 Inspector 中改动。
+4. **所有权与输入禁用的顺序调整**
+   原计划顺序是 BindLocalPlayer（3.3）→ PlayerNetworkSetup（3.4）→ 相机/UI 晚绑定（3.5）。实际改为：**先做 PlayerNetworkSetup，再恢复 PlayerPrefab；玩家生成时统一关闭所有输入（包括 Owner）；等 3.3 的本地绑定和 3.4 的相机/UI 晚绑定完成，再由本地绑定逻辑调用 `SetLocalGameplayEnabled(true)`，只给本地 Owner 打开输入。**
+   原因：
+   - 房主也是 `IsOwner`，只禁用非 Owner 无法阻止房主在 Lobby 点击 UI 开枪；
+   - `MyPlayerScores` 在 UI 未绑定时会访问空的 `ScoresText`，所以也要等绑定后再启用；
+   - `CameraFollow` 和 `ViewModeController` 目前按 `Player` Tag 查找玩家，场上多个玩家时会随机绑定。若过早恢复 Owner 输入并进入 MainScene，相机和视角可能操作到远端玩家。
+5. **「开始游戏」按钮的可见性延后**
+   当前复用已有 `ButtonStartGame`，只在 `OnStartGameClick()` 中用 `IsHost` 拦截客户端调用；“仅房主可见/可用”的按钮显隐留到 UI 阶段（见 6.2）。
+6. **UI 状态与玩家列表**
+   阶段 1 的创建/加入/退出目前用 Console 日志验收；状态文字、玩家数量和完整玩家列表尚未实现。`OnBackToMenu()` 目前是临时入口，与 `OnLeaveRoomClick()` 共用同一套离开流程。
+
+---
+
+## 0.1 初始基线（2026-12-15，阶段 1 开始前）
+
+> 以下为阶段 1 开始前的工程状态，仅作历史记录；当前状态见上一节。
 
 ### 场景与入口
 - `StartScene`：主菜单，四个中文按钮已统一并绑定：
@@ -44,7 +83,7 @@
   - `MyPlayerHealth` / 玩家分数全是本地逻辑，没有网络同步
   - `GameRoot.BackToMenu()` 只是 `SceneManager.LoadScene("StartScene")`，没有关闭网络连接
 
-### 当前“未完成”的核心缺口
+### 初始缺口（2026-12-15，历史）
 1. 大厅按钮没有接逻辑，`LobbyManager` 未挂载。
 2. NetworkManager 没有跨场景常驻，也没有任何场景切换/清理流程。
 3. 联机玩家不会生成（PlayerPrefab 为空），即使生成了也没有本地绑定和所有权控制。
@@ -92,133 +131,153 @@ StartScene ──单人──> MainScene（不启动网络）
 
 ### 1.4 单机/联机共存原则
 - 单机代码路径尽量保留，通过 `NetworkManager.Singleton == null || !IsListening` 判断是否为单机。
-- 不要依赖“场景加载时一次性找玩家”的写法；联机时玩家是在场景加载中/之后由 NGO 生成的。
+- 不要依赖“场景加载时一次性找玩家”的写法；联机玩家在**连接成功时**就可能由 NGO 生成（此时还在 LobbyScene），不能假设它是在 MainScene 加载后才出现。
 - 不要在预制体上绑定场景对象（UI、Camera 下的枪口等），这些必须运行时绑定。
 - 每次改动后都要回归单机流程。
 
 ---
 
-## 2. 阶段 1：大厅可用 + NetworkManager 常驻
+## 2. 阶段 1：大厅可用 + NetworkManager 常驻（实现完成；验收待勾选）
 
 目标：两个客户端能在 Lobby 里创建/加入房间、看到状态，并能安全返回主菜单重新开房。
 
 ### 2.1 把 LobbyManager 挂上去并接线
-- [ ] 在 `LobbyScene` 新建物体 `LobbyManager`（或挂在 Canvas 上），添加 `LobbyManager` 组件。
-- [ ] 在 Inspector 里给字段赋值：
+- [x] 在 `LobbyScene` 新建根物体 `LobbyManager`，添加 `LobbyManager` 组件。
+- [x] 在 Inspector 里给字段赋值：
   - `createRoomButton` → ButtonCreateRoom
   - `joinRoomButton` → ButtonJoinRoom
   - `leaveRoomButton` → ButtonLeaveRoom
   - `addressInput` → AddressInput（InputField）
-- [ ] 绑定三个按钮的 OnClick 到 `LobbyManager` 的 public 方法：
+  - 旧的 `startSearverButton` 字段及 `OnStartServerBtnClick()` 已在阶段一收尾时删除。
+- [x] 绑定按钮的 OnClick：
   - 创建房间 → `OnCreateRoomClick`
   - 加入房间 → `OnJoinRoomClick`
-  - 返回主菜单 → `OnLeaveRoomClick`
+  - 退出/离开房间 → `OnLeaveRoomClick`
+  - 返回主菜单 → `OnBackToMenu`（阶段一临时复用离开流程）
+  - 阶段一收尾时已清空 `ButtonStartServer` 的旧绑定；`ButtonStartGame` 在 3.1 重新绑定到 `OnStartGameClick`。
+- [ ] “仅房主可见/可用”的按钮状态、面板切换等 UI 改造见 6.2，尚未实现。
 
 ### 2.2 补全 LobbyManager 的网络逻辑
-- [ ] `OnCreateRoomClick`：
-  - 判空 `NetworkManager.Singleton`、`IsListening`。
+- [x] `OnCreateRoomClick()`：
+  - 判空 `NetworkManager.Singleton`、`IsListening` 和 `UnityTransport`。
   - 通过 `UnityTransport.SetConnectionData("127.0.0.1", 7777, "0.0.0.0")` 设置：本机用 127.0.0.1 回连，监听 `0.0.0.0` 让局域网能连进来。
   - 调用 `StartHost()`，处理返回 false 的情况。
-- [ ] `OnJoinRoomClick`：
-  - 读取 `addressInput.text`，判空和格式校验（如 `IPAddress.TryParse`）。
-  - `transport.SetConnectionData(ip, 7777)`，再 `StartClient()`。
-  - 需要的话显示“正在连接/连接失败”。
-- [ ] `OnLeaveRoomClick`：
-  - 若正在监听则 `Shutdown()`；等一帧（或等 `IsListening` 变 false）后再销毁常驻的 NetworkManager（若采用销毁方案），然后加载 `StartScene`。
-- [ ] 大厅 UI 状态（建议）：
-  - 未连接：创建/加入可点，地址可编辑。
-  - 已开房/已连接：创建/加入禁用。
-  - 订阅 `OnClientConnectedCallback` / `OnClientDisconnectCallback` / `OnTransportFailure` 更新状态文字、玩家数量。
-  - 可选：显示本机局域网 IP，方便房主告诉朋友输入什么地址。
-- [ ] 场景里的 `NetworkManager` 确认：Transport 指向 `UnityTransport`；端口与代码一致（7777）。
+- [x] `OnJoinRoomClick()`：
+  - 读取 `addressInput.text.Trim()`，用 `IPAddress.TryParse` 校验格式。
+  - `SetConnectionData(ip, 7777)`，并设置 `MaxConnectAttempts = 5` 便于调试时快速失败。
+  - 调用 `StartClient()`；真正连接成功以 `HandleClientConnected` 回调为准。
+- [x] `OnLeaveRoomClick()`：
+  - 用 `isLeaving` 防止重复点击。
+  - 若正在监听则 `Shutdown()`；等两帧后销毁常驻的 NetworkManager，再加载 `StartScene`。
+  - `OnBackToMenu()` 目前临时复用 `OnLeaveRoomClick()`，UI 状态改造时再拆分。
+- [x] 网络事件改用具名方法订阅：
+  - `Start()` 中 `+= HandleServerStarted` / `HandleClientConnected` / `HandleClientDisconnected`；
+  - `OnDestroy()` 中用相同方法 `-=`，避免重复订阅；
+  - 连接/断开日志已修正。
+- [ ] 大厅 UI 状态（创建/加入禁用、状态文字、玩家数量、本机 IP 显示、`OnTransportFailure` 更新状态）尚未实现；阶段一目前以 Console 日志验收。
+- [x] 场景里的 `NetworkManager` 使用 `UnityTransport`，端口 7777 与代码一致。
 
 ### 2.3 NetworkManager 配置与常驻
-- [ ] **PlayerPrefab**：拖入 `Player.prefab`（当前为空）。
-- [ ] **NetworkPrefabsLists**：加入 `Assets/DefaultNetworkPrefabs.asset`（当前为空列表；Player 已在这个列表里）。
-- [ ] **ServerListenAddress**：确认开房时设为 `0.0.0.0`（当前场景里保存的是 `127.0.0.1`，只允许本机连接；局域网测试必须改）。
-- [ ] **跨场景常驻**：在 LobbyManager 启动联机前（或网络开始前）执行 `DontDestroyOnLoad(NetworkManager.Singleton.gameObject)`；NetworkManager 必须是场景根物体。
-- [ ] **重复实例处理**：再次进入 Lobby 时不能出现两个 NetworkManager。方案二选一：
-  - 方案 A（简单）：离开房间/返回主菜单时 `Shutdown()` 后销毁常驻 NetworkManager，下次进入 Lobby 重新创建。
-  - 方案 B：NetworkManager 只在启动时创建一次，永不销毁，Lobby 场景里不放 NetworkManager（需要改成本更低的 bootstrap 结构）。
-  - 推荐先用方案 A。
-- [ ] `GameManager` 里旧的无引用方法 `OnStartHostBtnClick` / `OnStartClientBtnClick` / `OnStartServerBtnClick` / `OnShutdownNetworkBtnClick` 在 LobbyManager 接好后删除，避免两套入口并存。
+- [x] **PlayerPrefab**：阶段 1 先设为 `None`，避免在还没有所有权脚本时于大厅自动生成并响应输入；阶段 2 的 3.2 再恢复为 `Player.prefab`（目前已恢复，但所有权脚本待补）。
+- [ ] **NetworkPrefabsLists**：阶段 1 保持空列表。玩家通过 `PlayerPrefab` 字段自动生成；阶段 3 需要动态 Spawn 敌人时再配置，并加入 Player 及所有敌人预制体。
+- [x] **ServerListenAddress**：场景序列化值保持 `127.0.0.1`，由 `OnCreateRoomClick()` 在每次启动前通过 `SetConnectionData("127.0.0.1", 7777, "0.0.0.0")` 覆盖为 `0.0.0.0`。
+- [x] **跨场景常驻**：在创建/加入时，`StartHost()` / `StartClient()` 之前执行 `DontDestroyOnLoad(networkManager.gameObject)`；NetworkManager 是场景根物体。
+- [x] **重复实例处理**：采用方案 A。离开/返回主菜单时 `Shutdown()`、等待、销毁常驻 NetworkManager，再加载 `StartScene`。方案 B 不采用。
+- [x] 删除旧入口：`GameManager` 中 `OnStartHostBtnClick` / `OnStartClientBtnClick` / `OnStartServerBtnClick` / `OnShutdownNetworkBtnClick` 已删除；`LobbyManager` 中旧的 StartServer / StartGame 实验方法及 `startSearverButton` 字段已在阶段一收尾时删除。
 
 ### 2.4 阶段 1 验收
+> 实现已完成，以下为实测验收项，请按真实双实例测试结果勾选。若在 3.2 尚未完成时补测阶段一，请先把 PlayerPrefab 临时设回 None，避免自动生成的玩家响应输入。
+
 - [ ] 启动两个实例（ParrelSync / 编辑器 + 构建 / 两个构建）：一个创建房间，一个输入房主 IP 加入（本机测试用 127.0.0.1，局域网用房主 IP）。
-- [ ] 两边能看到连接状态；断线/连接失败不会卡死。
+- [ ] 两边能在 Console 看到连接/断开日志（UI 状态文字尚未实现）；断线/连接失败不会卡死。
 - [ ] 从 Lobby 返回 StartScene 再进入 Lobby：没有重复 NetworkManager 报错，能重新开房。
 - [ ] 单机流程（StartScene → 单人游戏）仍然正常。
 
 ---
 
-## 3. 阶段 2：联机玩家生成、本地绑定、输入与位置同步
+## 3. 阶段 2：联机玩家生成、所有权、本地绑定与位置同步（进行中）
 
 目标：Host/Client 进入 MainScene 后，每人一个自己的玩家，各自相机/UI/输入正常，并且能看到对方的移动。
 
+> 实施顺序已调整（2026-12-16）：3.1 场景切换 → 3.2 所有权脚本与输入禁用/恢复 PlayerPrefab → 3.3 本地玩家绑定 → 3.4 相机、视角和 UI 晚绑定 → 3.5 位置/朝向同步 → 3.6 验收。
+> 在 3.3 和 3.4 完成之前，不要启用 Owner 输入并进入 MainScene 测试；原因见第 0 节。
+
 ### 3.1 进入游戏的流程
-- [ ] 在 Lobby 界面加一个仅房主可用的“开始游戏”按钮（当前 Lobby 只有创建/加入/返回）。
-- [ ] 房主点击后调用：
+- [x] 复用 Lobby 场景中已有的 `ButtonStartGame`，绑定到 `OnStartGameClick()`。
+- [x] 房主调用：
   ```csharp
   NetworkManager.Singleton.SceneManager.LoadScene("MainScene", LoadSceneMode.Single);
   ```
   客户端会自动跟随加载 MainScene（`EnableSceneManagement` 默认开启，MainScene 已在 Build Settings）。
-- [ ] 确认加载 MainScene 时 NetworkManager 仍在监听：这是 `GameManager.Awake` 里的单机守卫能正确跳过的前提。
-- [ ] LobbyManager 需要在场景卸载时反注册网络回调，避免悬挂委托。
+- [x] `OnStartGameClick()` 中判断 `networkManager != null && networkManager.IsHost`，非房主直接返回；客户端点击不会自己切场景。
+- [x] 确认加载 MainScene 时 NetworkManager 仍在监听：这是 `GameManager.Awake` 里的单机守卫能正确跳过的前提（`DontDestroyOnLoad` 已在阶段 1 实现）。
+- [x] LobbyManager 在 `OnDestroy()` 中反注册网络回调，避免悬挂委托。
+- [x] 确认 MainScene 已在 Build Settings 中。
+- [ ] “开始游戏”按钮仅房主可见/可用（UI 显隐）尚未实现，留到 UI 阶段（6.2）。
 
-### 3.2 PlayerPrefab 生成
-- [ ] NetworkManager 的 `PlayerPrefab` 已指向 `Player.prefab`（阶段 1 已完成）；NGO 会在每个客户端连接时自动生成一个玩家对象。
-- [ ] **不要**在 `GameManager.Awake` 里为联机模式再 Instantiate 一次（已有 `IsListening` 守卫；保留）。
-- [ ] 不要保留 MainScene 里任何手动摆的 Player 实例；玩家只能由预制体生成。
-- [ ] 确认 `Player.prefab` 根节点 Tag 仍是 `Player`（敌我识别、旧逻辑会用）。
-
-### 3.3 拆出“绑定本地玩家”的方法
-- [ ] 把 `GameManager.SpawnLocalPlayer()` 拆成两部分：
-  - `SpawnLocalPlayer()`：只负责单机 `Instantiate`。
-  - `BindLocalPlayer(GameObject player)`：绑定 UI（血量文本/血条/受击图/分数文本）、相机跟随、视角控制（ViewModeController）。
-- [ ] 单机：`SpawnLocalPlayer()` 生成后调用 `BindLocalPlayer()`。
-- [ ] 联机：等本地玩家对象出现后调用 `BindLocalPlayer()`。推荐由 `GameManager.Update` 轮询：
-  - 条件：`localPlayer == null && NetworkManager.Singleton != null && IsListening && LocalClient != null`
-  - 取 `NetworkManager.Singleton.LocalClient.PlayerObject`
-  - 拿到后调用 `BindLocalPlayer(playerObject.gameObject)`
-- [ ] 不要只依赖 `OnNetworkSpawn` 里 `FindObjectOfType<GameManager>()`：实测网络玩家可能在场景加载过程中生成，此刻 GameManager/场景对象可能还没准备好，导致 UI 绑定失败（表现为 UI 引用为 null）。
-
-### 3.4 玩家所有权脚本（NetworkBehaviour）
-- [ ] 在 Player 预制体根节点新增脚本（例如 `PlayerNetworkSetup : NetworkBehaviour`）：
-  - `OnNetworkSpawn()` 中判断 `IsOwner`。
-  - `!IsOwner`（远端玩家）：关闭读本机输入的组件：
+### 3.2 玩家所有权与输入隔离（进行中；下一步先完成这里）
+- [x] 恢复 `NetworkManager.PlayerPrefab` 指向 `Player.prefab`（已完成；在 `PlayerNetworkSetup` 完成前先不要进房测试）。
+- [ ] 新增 `Assets/ShooterGame/Scripts/Player/PlayerNetworkSetup.cs`（`PlayerNetworkSetup : NetworkBehaviour`），挂在 Player 预制体根节点。
+- [ ] `OnNetworkSpawn()`：
+  - 输出 `OwnerClientId` 与 `IsOwner` 日志，便于确认本机/远端；
+  - 联机玩家生成时（此时还在 Lobby）**对所有玩家统一禁用玩法组件**，包括 Owner：
     - `PlayerMovement`
-    - `MyPlayerShooting`
+    - `MyPlayerShooting`（在子物体 `GunBarrelEnd` 上，用 `GetComponentInChildren<MyPlayerShooting>(true)` 获取）
     - `FirstPersonMovement`
     - `FirstPersonShooting`
-    - `MyPlayerScores`（远端玩家不需要更新本机分数 UI，且其 `ScoresText` 为空）
-  - `IsOwner`：本地绑定（由 GameManager 轮询来完成，或这里标记后再由 GameManager 绑定）。
-  - 单机不触发 `OnNetworkSpawn`，不受影响。
-- [ ] 另一种做法是保留组件启用、在每个脚本里判断 `IsOwner`；本项目组件开关已由 ViewModeController 管理，**直接禁用远端玩家的输入组件更简单**，但要确认 ViewModeController 只操作本地玩家。
+    - `MyPlayerScores`
+  - 原因：房主也是 Owner；UI 尚未绑定 `ScoresText` 时启用 `MyPlayerScores` 会空引用；若只禁用 `!IsOwner`，房主在 Lobby 点击 UI 仍会开枪。
+- [ ] 提供 `SetLocalGameplayEnabled(bool enabled)`：
+  - 非 Owner 强制 `enabled = false`；
+  - 只有显式启用时才允许打开 `PlayerMovement`、`MyPlayerShooting`、`MyPlayerScores`；
+  - 关闭时同时关闭第一人称运动和射击组件；开启时第一人称组件仍由 `ViewModeController` 在切换视角时负责打开，避免两套移动同时生效；
+  - 3.3/3.4 本地绑定完成之前先只调用 `false`，完成后再由 GameManager 对本地 Owner 调用 `true`。
+- [ ] 单机模式不触发 `OnNetworkSpawn`，原有单机输入保持不变。
+- [ ] 确认 `Player.prefab` 根节点 Tag 仍为 `Player`。
+- [ ] 不要保留 MainScene 里任何手动摆放的 Player 实例；联机玩家由 NGO 通过 `PlayerPrefab` 生成。
+- [ ] GameManager.Awake 的 `IsListening` 守卫保留，联机时不要再生成单机玩家。
+- [ ] 验证（Lobby，暂不点开始游戏）：房主/客户端各自的控制台能区分 IsOwner；点击 UI、WASD、鼠标左键不产生枪声、开火特效或移动。
+- [ ] 3.3/3.4 完成后，移除“Owner 输入保持关闭”的临时状态：仅由本地绑定逻辑对本地 Owner 调用 `SetLocalGameplayEnabled(true)`。
 
-### 3.5 相机与视角的晚绑定改造
+### 3.3 本地玩家绑定（待做）
+- [ ] 把 `GameManager.SpawnLocalPlayer()` 拆成两部分：
+  - `SpawnLocalPlayer()`：只负责单机 `Instantiate`；
+  - `BindLocalPlayer(GameObject player)`：绑定 UI（血量文本/血条/受击图/分数文本）、相机跟随（`CameraFollow.SetTarget`）、视角控制（`ViewModeController.BindPlayer`）等本地引用。
+- [ ] 单机：`SpawnLocalPlayer()` 生成后调用 `BindLocalPlayer()`，保持现有单机行为。
+- [ ] 联机：等本地玩家对象出现后调用 `BindLocalPlayer()`。推荐由 `GameManager.Update` 轮询：
+  - 条件：`localPlayer == null && NetworkManager.Singleton != null && IsListening && LocalClient != null`；
+  - 取 `NetworkManager.Singleton.LocalClient.PlayerObject`；
+  - 拿到后调用 `BindLocalPlayer(playerObject.gameObject)`。
+- [ ] 本地绑定完成后，才对本地 Owner 调用该玩家 `PlayerNetworkSetup.SetLocalGameplayEnabled(true)`；非 Owner 永远不调用或强制无效。
+- [ ] 不要只依赖 `OnNetworkSpawn` 里 `FindObjectOfType<GameManager>()`：联机玩家可能在 Lobby 连接阶段就已生成，早于 MainScene 里的 GameManager，导致 UI 绑定为空。应依赖 GameManager 的轮询晚绑定。
+- [ ] 所有本地绑定必须幂等（只执行一次）。
+
+### 3.4 相机、视角和 UI 的晚绑定改造（待做）
 - [ ] `CameraFollow`：
-  - 加 `SetTarget(Transform)`，设置目标时重新计算 offset。
-  - `Awake/Start/FixedUpdate` 都要处理目标为空（场景加载时还没有玩家）。
-  - 联机只跟随本地拥有者。
+  - 加 `SetTarget(Transform)`，设置目标时重新计算 offset；
+  - `Awake/Start/FixedUpdate` 都要处理目标为空（加载期间或玩家尚未绑定时）；
+  - 联机只跟随本地拥有者，不再用 Tag 随机抓取。
 - [ ] `ViewModeController`：
-  - 当前 `Start()` 找不到玩家会 `enabled = false`；联机时玩家晚生成，这样会让视角切换永久失效。
-  - 改成：`Start()` 时没玩家就先等待；新增 `BindPlayer(GameObject)`，本地玩家出现后执行初始化（俯视偏移、视角设置、第一人称组件、渲染器收集等）。
-  - 单机保持原行为。
-  - 要重复初始化保护（只初始化一次）。
+  - 当前 `Start()` 找不到玩家会 `enabled = false`；联机时玩家晚生成，会让视角切换永久失效；
+  - 改成：`Start()` 时没玩家就等待；新增 `BindPlayer(GameObject)`，本地玩家出现后执行初始化（俯视偏移、视角设置、第一人称组件、渲染器收集等）；
+  - 单机保持原行为；
+  - 要重复初始化保护（只初始化一次）；
+  - **只允许绑定本地 Owner**；`SetTopDownComponentsEnabled` / `SetFirstPersonLogicEnabled` 只能操作本地玩家的组件，绝不能通过 Tag 绑定远端玩家或在切换视角时重新启用远端输入。
 - [ ] `CrosshairView`：`health` 引用在 `Start()` 找玩家；联机时改为玩家生成后再绑定，或允许为空并稍后补取。
 - [ ] `GameOverWatcher`：阶段 4 会重写为服务器判定；在此之前至少避免空引用/过期引用。
-- [ ] 检查 `FirstPersonShooting`：网络玩家可能在场景加载过程中 `Awake`，此时 `Camera.main` / `Main Camera/WeaponRoot/Muzzle` 可能还没准备好。需要延迟解析或绑定后重新解析，避免枪口引用为 null 和误报警告。
-- [ ] 检查 `MyPlayerScores`：UI 文本可能在 `Start` 之后才绑定，`Start/Update` 要做好空值保护并在绑定后补初始化（联机本地玩家需要）。
-- [ ] 检查 `MyPlayerHealth`：受击图/血条/文本可能为空（远端玩家），要做空值保护。
+- [ ] `FirstPersonShooting`：网络玩家可能在 Lobby 阶段生成，`Camera.main` / `Main Camera/WeaponRoot/Muzzle` 在 Lobby 中并不存在或尚未准备好；需要延迟解析或在绑定本地玩家后重新解析，避免枪口引用为 null 和误报警告。
+- [ ] `MyPlayerScores`：`Start/Update` 做好空值保护，并在 `ScoresText` 绑定后补初始化；在绑定之前保持组件关闭。
+- [ ] `MyPlayerHealth`：受击图/血条/文本可能为空（远端玩家），要做空值保护；`BindUI` 仍只给本地玩家。
+- [ ] 本地玩家绑定完成后再启用 `MyPlayerScores` 和本地输入（与 3.3 的 `SetLocalGameplayEnabled(true)` 对应）。
 
-### 3.6 位置/朝向同步
+### 3.5 位置/朝向同步（待做）
 - [ ] 给 Player 预制体根节点加位移同步组件：
   - 选项 A（推荐先做）：写一个 `ClientNetworkTransform : NetworkTransform`，重写 `OnIsServerAuthoritative()` 返回 `false`（拥有者权威），挂在根节点；客户端本地移动后同步给其他人。
   - 选项 B：先用默认服务器权威 NetworkTransform 验证生成，再根据移动表现改拥有者权威。
 - [ ] 注意：脚本目前用 `Rigidbody.MovePosition` / `MoveRotation` 移动，NetworkTransform 需要能配合；如果出现抖动/回弹，再考虑 `NetworkRigidbody` 或调整插值。
 - [ ] 动画同步（可选，但建议尽快做）：远端玩家不会播放动画，因为 `PlayerMovement.Animating()` 已被禁用；可加 `NetworkAnimator`，或自己同步 `IsWalking`、`Death` 等参数。
 
-### 3.7 阶段 2 验收
+### 3.6 阶段 2 验收
 - [ ] Host 启动游戏：只有一个由 NGO 生成的玩家，相机/视角/血条/分数正常，无报错。
 - [ ] Client 加入后由 Host 开始游戏：两端各自控制自己的玩家，只能看到自己的相机 UI 与输入；对方角色可见并同步移动/朝向。
 - [ ] 本地第一人称（V 键）切换和枪口特效（声音/曳光/粒子）在联机本地玩家上仍正常。
@@ -388,18 +447,19 @@ StartScene ──单人──> MainScene（不启动网络）
 
 | 文件 | 阶段 | 要做的事 |
 |---|---|---|
-| `Assets/ShooterGame/Scripts/Managers/LobbyManager.cs` | 1 | 补全 StartHost/StartClient/Shutdown、IP 设置、UI 状态、回调、常驻与清理 |
-| `Assets/Scenes/LobbyScene.unity` | 1、2 | 挂 LobbyManager、绑定按钮、补“开始游戏”按钮、设置 NetworkPrefab/监听地址 |
+| `Assets/ShooterGame/Scripts/Managers/LobbyManager.cs` | 1、2 | 阶段 1：StartHost/StartClient/Shutdown、IP 设置、回调、常驻与清理（已实现）；阶段 2：开始游戏网络场景切换（已实现）；UI 状态待做 |
+| `Assets/Scenes/LobbyScene.unity` | 1、2 | 挂 LobbyManager、绑定按钮、清理旧入口、恢复 PlayerPrefab；ButtonStartGame 已绑定 OnStartGameClick；开始按钮显隐待做 |
 | `Assets/ShooterGame/Scripts/Managers/GameManager.cs` | 2 | 拆出 BindLocalPlayer；网络本地玩家晚绑定；删除旧的无引用网络方法 |
+| `Assets/ShooterGame/Scripts/Player/PlayerNetworkSetup.cs` | 2 | 新增：玩家所有权；OnNetworkSpawn 关闭联机输入；SetLocalGameplayEnabled 只允许本地 Owner 启用 |
 | `Assets/ShooterGame/Prefabs/Player.prefab` | 2 | 加 PlayerNetworkSetup（NetworkBehaviour）、ClientNetworkTransform |
 | `Assets/ShooterGame/Scripts/Camera/CameraFollow.cs` | 2 | SetTarget + 空安全 |
 | `Assets/ShooterGame/Scripts/Camera/ViewModeController.cs` | 2 | BindPlayer/晚初始化，避免 Start 时无玩家就禁用 |
 | `Assets/ShooterGame/Scripts/UI/CrosshairView.cs` | 2 | 玩家晚绑定处理 |
 | `Assets/ShooterGame/Scripts/Player/FirstPerson/FirstPersonShooting.cs` | 2、4 | 延迟解析枪口引用；伤害改 ServerRpc |
-| `Assets/ShooterGame/Scripts/Player/ThirdPerson/PlayerMovement.cs` | 2 | 所有权/远端禁用输入 |
-| `Assets/ShooterGame/Scripts/Player/ThirdPerson/MyPlayerShooting.cs` | 2、4 | 所有权；伤害改 ServerRpc |
+| `Assets/ShooterGame/Scripts/Player/ThirdPerson/PlayerMovement.cs` | 2 | 配合 PlayerNetworkSetup 按所有权禁用本地输入 |
+| `Assets/ShooterGame/Scripts/Player/ThirdPerson/MyPlayerShooting.cs` | 2、4 | 配合 PlayerNetworkSetup 按所有权禁用；伤害改 ServerRpc |
 | `Assets/ShooterGame/Scripts/Player/ThirdPerson/MyPlayerHealth.cs` | 2、4 | UI 空值保护；服务器权威血量/同步 |
-| `Assets/ShooterGame/Scripts/Player/ThirdPerson/MyPlayerScores.cs` | 2、4 | 晚绑定/空值保护；接入网络分数 |
+| `Assets/ShooterGame/Scripts/Player/ThirdPerson/MyPlayerScores.cs` | 2、4 | 绑定前保持关闭；晚绑定/空值保护；接入网络分数 |
 | `Assets/ShooterGame/Scripts/Managers/MyWaveManager.cs` | 3 | 仅服务器刷怪，网络生成敌人 |
 | `Assets/ShooterGame/Scripts/Enemy/MyEnemyHealth.cs` | 3、4 | 服务器权威血量/死亡；同步表现 |
 | `Assets/ShooterGame/Scripts/Enemy/MyEnemyMovement.cs` | 3 | 仅服务器 AI；多玩家目标选择 |
@@ -407,29 +467,31 @@ StartScene ──单人──> MainScene（不启动网络）
 | `Assets/ShooterGame/Scripts/Managers/GameOverWatcher.cs` | 4 | 服务器判定胜负 + 通知客户端显示面板 |
 | `Assets/ShooterGame/Scripts/UI/UIFrameWork/GameRoot.cs` | 5 | BackToMenu 清理网络连接/NetworkManager |
 | 敌人预制体（Zombunny / ZomBear / Hellephant） | 3 | 加 NetworkObject、NetworkTransform，加入 NetworkPrefab 列表 |
-| `Assets/DefaultNetworkPrefabs.asset` | 1、3 | 确认包含 Player 及所有敌人预制体 |
+| `Assets/DefaultNetworkPrefabs.asset` | 3 | 阶段 1/2 暂未配置；阶段 3 动态 Spawn 前配置，包含 Player 及所有敌人预制体 |
 
 ---
 
 ## 9. 风险点与注意事项
 
-1. **玩家晚绑定**：联机时玩家可能在 MainScene 加载过程中生成，早于部分场景对象的 Start；`Awake/Start` 里用 tag / `FindObjectOfType` 抓玩家的代码在联机模式下非常容易失效。优先改为“生成后绑定”。
+1. **玩家晚绑定**：联机玩家在 Lobby 连接成功时就可能已经生成，早于 MainScene 中的场景对象；`Awake/Start` 里用 tag / `FindObjectOfType` 抓玩家的代码在多玩家下会失效。统一用 `LocalClient.PlayerObject` 做本地玩家晚绑定。
 2. **静态字段**：`MyPlayerScores.Scores` 是 static 本地值；联机必须换成服务器同步值。其他 static 也要排查。
 3. **多玩家下的 Tag 查找**：`FindGameObjectWithTag("Player")` 只会返回其中一个，敌人在多玩家时必须有明确目标规则。
 4. **UI 是本地资源**：血量/分数等 UI 引用只能由本地客户端绑定；远端玩家和联机生成玩家的空引用要及时保护。
 5. **场景资源引用不能进预制体**：第一人称枪口特效在 Main Camera 下，UI 在 Canvas 下；这些都要运行时绑定/解析。
 6. **NetworkManager 只能有一个且跨场景常驻**：加载 MainScene 后不能丢；回 StartScene 前要 Shutdown 并处理掉，避免重进大厅出现两个 NetworkManager。
 7. **场景同步**：加载 MainScene 必须走 `NetworkManager.Singleton.SceneManager.LoadScene`；用 Unity 的 `SceneManager.LoadScene` 不会同步客户端。
-8. **执行顺序**：`GameManager` 当前执行顺序为 -100（单机时保证它在 CameraFollow/ViewModeController 之前生成玩家）。联机路径下玩家是异步生成的，所以不要依赖这个顺序去做联机玩家绑定。
+8. **执行顺序**：`GameManager` 当前执行顺序为 -100（单机时保证它在 CameraFollow/ViewModeController 之前生成玩家）。联机路径下玩家在连接阶段就已经生成，不要依赖这个顺序去做联机玩家绑定。
 9. **单机回归**：每次阶段改完都走一遍 StartScene → 单人游戏，确保单机生成、FPS 特效、UI、结算不受影响。
 10. **Listen Server 前提**：Host 既是服务器又是玩家；后续若改专用服务器，`StartServer()` 的启动方式、无本地玩家的情况和所有客户端逻辑都要再验一遍。
+11. **自动生成玩家的时机**：设置 `NetworkManager.PlayerPrefab` 后，NGO 会在客户端连接成功时立即生成玩家（此时还在 LobbyScene），且房主自己的玩家也是 `IsOwner`。在 `PlayerNetworkSetup` 和本地绑定完成前，不要用该状态直接测试：生成时先禁用所有玩家输入，绑定完成后只给本地 Owner 启用。
+12. **只有本地 Owner 能控制组件开关**：`ViewModeController` 会直接写 `enabled`。必须仅在绑定本地 Owner 后操作其组件，禁止用 Tag 选择玩家，或在切换视角时重新启用远端玩家的输入。
 
 ---
 
 ## 10. 推荐执行顺序（里程碑）
 
-1. **M1 大厅**：LobbyManager 挂载与接线 + NetworkManager 配置/常驻/清理；两个实例能连上并返回。
-2. **M2 联机玩家**：PlayerPrefab 已配置 + 开始游戏场景加载 + 本地玩家绑定/相机/**输入所有权** + 位置同步；两个玩家互相可见可动。
+1. **M1 大厅（实现完成，验收项待按 2.4 实测勾选）**：LobbyManager 挂载与接线 + NetworkManager 配置/常驻/清理；两个实例能连上并返回。
+2. **M2 联机玩家（进行中）**：3.1 联机场景切换已实现；下一步完成 3.2 的 PlayerNetworkSetup 与输入隔离，再做 3.3/3.4 本地玩家绑定、相机和 UI 晚绑定，随后做 3.5 位置/朝向同步和 3.6 验收。完成后两个玩家互相可见可动。
 3. **M3 敌人与波次**：敌人预制体网络化 + 服务器刷怪 + 服务器 AI + 表现同步。
 4. **M4 战斗与结算**：ServerRpc 伤害 + 服务器血量 + 分数同步 + 服务器胜负。
 5. **M5 收尾**：断线/返回主菜单清理、状态提示、完整循环测试与单机回归。
