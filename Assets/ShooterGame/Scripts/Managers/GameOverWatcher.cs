@@ -1,4 +1,5 @@
-﻿using System.Collections;
+using System.Collections;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -36,6 +37,17 @@ public class GameOverWatcher : MonoBehaviour
 
     private void Start()
     {
+        // 联机胜负必须由服务器统一判定，不能只拿场景里第一个 MyPlayerHealth。
+        // 阶段 2 暂不做联机结算；阶段 4 会用 NetworkVariable / ClientRpc 重写并恢复。
+        NetworkManager networkManager = NetworkManager.Singleton;
+        if (networkManager != null && networkManager.IsListening)
+        {
+            Debug.Log("[结算] 联机结算将在阶段 4 由服务器统一判定，本阶段停用本地 GameOverWatcher。");
+            enabled = false;
+            return;
+        }
+
+        // 下面仍是单机兼容路径：单机场景只有一个玩家
         player = FindObjectOfType<MyPlayerHealth>();
         waveManager = FindObjectOfType<MyWaveManager>();
 

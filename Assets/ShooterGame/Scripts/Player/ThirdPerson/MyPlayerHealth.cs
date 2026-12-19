@@ -54,8 +54,8 @@ public class MyPlayerHealth : MonoBehaviour
     }
 
     /// <summary>
-    /// 运行时由 GameManager 调用：把场景里的 UI 引用绑定到玩家身上。
-    /// 预制体无法引用场景 UI，所以 Awake 里这些字段可能是空的；
+    /// 运行时由 GameManager 只对本地 Owner 调用：把场景里的 UI 引用绑定到玩家身上。
+    /// 远端玩家副本不绑定 UI，也不应写本地 HUD；它的 HUD 字段保持为空。
     /// 绑定后要把血条上限和初始血量补刷新一次。
     /// </summary>
     public void BindUI(Text healthText, Image damageImage, Slider healthSlider)
@@ -92,8 +92,10 @@ public class MyPlayerHealth : MonoBehaviour
         // 开始无敌计时（配置为 0 时不会触发）
         if (invincibleTime > 0f) invincibleTimer = invincibleTime;
 
-        //闪红屏
-        StartCoroutine(DamageColor());
+        // 闪红屏用场景里的本地 HUD。远端副本或尚未绑定时 DamageImage 为空，
+        // 跳过闪屏即可，不能启动会访问空引用的协程。
+        if (DamageImage != null)
+            StartCoroutine(DamageColor());
 
         if (playerCurrentHealth <= 0)
         {
@@ -104,7 +106,7 @@ public class MyPlayerHealth : MonoBehaviour
         else
         {
             //声音
-            playerAudio.Play();
+            if (playerAudio != null) playerAudio.Play();
         }
 
         //更新玩家血量UI
@@ -114,27 +116,34 @@ public class MyPlayerHealth : MonoBehaviour
     private void Death()
     {
         //声音
-        playerAudio.clip = PlayerDeathClip;
-        playerAudio.Play();
+        if (playerAudio != null)
+        {
+            playerAudio.clip = PlayerDeathClip;
+            playerAudio.Play();
+        }
         //动画
-        anim.SetTrigger("Death");
-        //暂停移动和射击组件
-        playerShooting.enabled = false;
-        playerMovement.enabled = false;
+        if (anim != null) anim.SetTrigger("Death");
+        //暂停移动和射击组件；远端副本没有绑定 UI，但组件引用仍可能是空，做好保护
+        if (playerShooting != null) playerShooting.enabled = false;
+        if (playerMovement != null) playerMovement.enabled = false;
 
     }
     public void RestartLevel()
     {
     }
-IEnumerator DamageColor()
-{
-    DamageImage.color = FlashColor;
-    yield return new WaitForSeconds(FlashTime);
-    while (DamageImage.color.a > 0.01f)
+    IEnumerator DamageColor()
     {
-        DamageImage.color = Color.Lerp(DamageImage.color, Color.clear, 5f * Time.deltaTime);
-        yield return null;
+        if (DamageImage == null) yield break;
+
+        DamageImage.color = FlashColor;
+        yield return new WaitForSeconds(FlashTime);
+
+        // 闪屏期间若切换了场景导致 UI 销毁，也安全结束
+        while (DamageImage != null && DamageImage.color.a > 0.01f)
+        {
+            DamageImage.color = Color.Lerp(DamageImage.color, Color.clear, 5f * Time.deltaTime);
+            yield return null;
+        }
+        if (DamageImage != null) DamageImage.color = Color.clear;   // 兜底精确归零
     }
-    DamageImage.color = Color.clear;   // 兜底精确归零
-}
 }

@@ -33,17 +33,23 @@ public class StatsPanel : BasePanel
             return;
         }
 
-        // 只找一次组件，之后每帧复用引用
-        GameObject player = GameObject.FindWithTag("Player");
+        // 清掉上一次打开面板时的旧引用，只读 GameManager 已经绑定的本地玩家
+        health = null;
+        movement = null;
+        shooting = null;
+
+        GameManager gameManager = UnityEngine.Object.FindObjectOfType<GameManager>();
+        GameObject player = gameManager != null ? gameManager.LocalPlayer : null;
+
         if (player != null)
         {
             health = player.GetComponent<MyPlayerHealth>();
             movement = player.GetComponent<PlayerMovement>();
-            shooting = player.GetComponentInChildren<MyPlayerShooting>();
+            shooting = player.GetComponentInChildren<MyPlayerShooting>(true);
         }
         else
         {
-            Debug.LogWarning("[数据面板] 场景里没有 Tag 为 Player 的对象");
+            Debug.LogWarning("[数据面板] GameManager 尚未绑定本地玩家，暂时没有数据");
         }
 
         view.Bind(ReadStats);

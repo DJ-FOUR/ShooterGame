@@ -65,7 +65,7 @@ public class FirstPersonShooting : MonoBehaviour
     public float hitEffectLifetime = 2f;
 
     [Header("引用")]
-    [Tooltip("留空则使用 Camera.main")]
+    [Tooltip("由 ViewModeController.BindPlayer 传入当前 MainScene 的 Main Camera")]
     public Transform viewCamera;
 
     private Camera cam;
@@ -93,20 +93,47 @@ public class FirstPersonShooting : MonoBehaviour
         ResolveWeaponConfig();
         ApplyWeaponConfig();
 
-        if (viewCamera == null && Camera.main != null)
-            viewCamera = Camera.main.transform;
-
-        ResolveMuzzleReferences();
-
-        cam = viewCamera != null ? viewCamera.GetComponent<Camera>() : null;
-        viewMode = viewCamera != null ? viewCamera.GetComponent<ViewModeController>() : null;
-
         shootMask = LayerMask.GetMask("Shootable");
 
-        CacheWeaponRoot();
+        // 相机、枪口、武器根节点不在 Awake 里找：
+        // 联机玩家此时可能还在 Lobby，那里的 Camera.main 切场景后会被销毁。
+        // 等 ViewModeController.BindPlayer() 调用 BindViewCamera() 再绑定 MainScene 的相机。
+    }
 
-        if (muzzle == null || tracer == null || muzzleLight == null || gunAudio == null || muzzleFlash == null)
-            Debug.LogWarning("[FirstPersonShooting] 枪口特效引用没配全，请检查 WeaponRoot/Muzzle 上的 LineRenderer / Light / AudioSource / ParticleSystem", this);
+    /// <summary>
+    /// 由 ViewModeController.BindPlayer() 调用。
+    /// 把第一人称射线、后坐力视角、枪口特效和武器根节点重新绑定到当前 Main Camera。
+    /// </summary>
+    public void BindViewCamera(Transform cameraTransform)
+    {
+        viewCamera = cameraTransform;
+
+        cam = null;
+        viewMode = null;
+        weaponRoot = null;
+        weaponKick = 0f;
+
+        if (viewCamera == null)
+        {
+            Debug.LogWarning("[FirstPersonShooting] 没有可绑定的第一人称相机，射击暂不可用", this);
+            return;
+        }
+
+        // 必须用绑定进来的相机，而不是已经销毁的旧 Camera.main
+        cam = viewCamera.GetComponent<Camera>();
+        viewMode = viewCamera.GetComponent<ViewModeController>();
+
+        CacheWeaponRoot();
+        ResolveMuzzleReferences();
+
+        if (muzzle == null || tracer == null || muzzleLight == null ||
+            gunAudio == null || muzzleFlash == null)
+        {
+            Debug.LogWarning(
+                "[FirstPersonShooting] 绑定 MainScene 相机后仍缺少枪口特效引用，" +
+                "请检查 WeaponRoot/Muzzle 上的 LineRenderer / Light / AudioSource / ParticleSystem",
+                this);
+        }
     }
 
     /// <summary>

@@ -16,7 +16,7 @@ public class FirstPersonMovement : MonoBehaviour
     private const float DefaultSpeed = 6f;
 
     [Header("引用")]
-    [Tooltip("留空则运行时自动取 Camera.main")]
+    [Tooltip("由 ViewModeController.BindPlayer 绑定当前 MainScene 的 Main Camera")]
     public Transform viewCamera;
 
     [Header("移动")]
@@ -44,9 +44,16 @@ public class FirstPersonMovement : MonoBehaviour
         PlayerConfig config = (health != null) ? health.Config : null;
         speed = (config != null) ? config.moveSpeed : DefaultSpeed;
         if (moveSpeedOverride > 0f) speed = moveSpeedOverride;
+    }
 
-        if (viewCamera == null && Camera.main != null)
-            viewCamera = Camera.main.transform;
+    /// <summary>
+    /// 由 ViewModeController.BindPlayer() 调用：明确传入 MainScene 的当前相机。
+    /// 玩家 Awake 时可能还在 Lobby，那里抓到的 Camera.main 切场景后会被销毁，
+    /// 所以不能在这个脚本的 Awake 里提前缓存相机。
+    /// </summary>
+    public void BindViewCamera(Transform newViewCamera)
+    {
+        viewCamera = newViewCamera;
     }
 
     private void Update()

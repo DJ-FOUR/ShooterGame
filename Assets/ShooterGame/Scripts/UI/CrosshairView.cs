@@ -76,13 +76,21 @@ public class CrosshairView : MonoBehaviour
         Render(0f, idleColor, hitGap);    // 摆成静止姿态
     }
 
-    private void Start()
+    /// <summary>
+    /// 由 GameManager.BindLocalPlayer() 调用：只把本地 Owner 的 MyPlayerHealth 交给准星。
+    /// 不再用 Tag=Player 随机找，因为联机场景里有多个 Player 副本。
+    /// </summary>
+    public void BindPlayer(GameObject playerObject)
     {
-        // 每进一次场景找一次，之后复用引用（和 ViewSettings / StatsPanel 的做法一致）
+        if (playerObject == null) return;
+
+        health = playerObject.GetComponent<MyPlayerHealth>();
         viewMode = FindObjectOfType<ViewModeController>();
 
-        GameObject player = GameObject.FindWithTag("Player");
-        if (player != null) health = player.GetComponent<MyPlayerHealth>();
+        if (health == null)
+            Debug.LogError("[Crosshair] 绑定的本地玩家缺少 MyPlayerHealth");
+        if (viewMode == null)
+            Debug.LogWarning("[Crosshair] 场景里没有 ViewModeController，准星会保持隐藏");
     }
 
     private void OnEnable() => GameEvents.HitConfirmed += OnHitConfirmed;
@@ -90,11 +98,12 @@ public class CrosshairView : MonoBehaviour
 
     private void Update()
     {
-        // 俯视模式下光标是放开的，准星必须收起来；面板打开、死亡时同理
+        // 未绑定本地玩家或相机时保持隐藏；俯视模式、面板打开、死亡时同理
         bool show = viewMode != null
+                    && health != null
                     && viewMode.CurrentMode == ViewModeController.ViewMode.FirstPerson
                     && !GameRoot.IsModalPanelOpen
-                    && (health == null || !health.IsPlayerDead);
+                    && !health.IsPlayerDead;
 
         if (show != visible) SetVisible(show);
     }

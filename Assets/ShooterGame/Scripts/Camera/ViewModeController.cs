@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Unity.Netcode;
 using UnityEngine;
 
 /// <summary>
@@ -84,6 +85,7 @@ public class ViewModeController : MonoBehaviour
     private PlayerMovement playerMovement;
     private MyPlayerShooting playerShooting;
     private MyPlayerHealth playerHealth;
+    private PlayerNetworkSetup playerSetup;
     private FirstPersonMovement firstPersonMovement;
     private FirstPersonShooting firstPersonShooting;
     private Renderer[] bodyRenderers;
@@ -98,27 +100,97 @@ public class ViewModeController : MonoBehaviour
 
     private void Awake()
     {
-        cam = GetComponent<Camera>();
-        cameraFollow = GetComponent<CameraFollow>();
+        // 这里只缓存相机自身的组件，不再按 Tag 找玩家，
+        // 也不再因为暂时没有玩家就 enabled = false。
+        CacheCameraReferences();
+    }
+
+    private void CacheCameraReferences()
+    {
+        if (cam == null) cam = GetComponent<Camera>();
+        if (cameraFollow == null) cameraFollow = GetComponent<CameraFollow>();
+
+        if (cam == null) return;
 
         // 统一近远裁剪面：两个投影矩阵用同一组 near/far，混合时才不会出现深度跳变
         cam.nearClipPlane = nearClipPlane;
         cam.farClipPlane = farClipPlane;
-        orthoSize = cam.orthographicSize;
-
-        ResolvePlayer();
     }
 
-    private void Start()
+    /// <summary>
+    /// 唯一绑定入口：由 GameManager.BindLocalPlayer() 在确认本地玩家之后调用。
+    /// 只初始化本地 Owner；重复绑定或误传远端副本都会被拒绝。
+    /// </summary>
+    public void BindPlayer(GameObject playerObject)
     {
-        if (cam == null || player == null)
+        if (playerObject == null)
         {
-            Debug.LogError("[ViewMode] 找不到 Main Camera 或 Tag=Player 的角色，视角切换已停用");
-            enabled = false;
+            Debug.LogWarning("[ViewMode] BindPlayer 收到空玩家");
             return;
         }
 
-        // 记录俯视模式的固定偏移（CameraFollow 的 offset 也是这么算的）
+        // 单机 Instantiate 的预制体也有 NetworkObject，但 IsSpawned=false；
+        // 只有已经网络生成、又不是本地 Owner 的副本才拒绝。
+        NetworkObject networkObject = playerObject.GetComponent<NetworkObject>();
+        if (networkObject != null && networkObject.IsSpawned && !networkObject.IsOwner)
+        {
+            Debug.LogWarning("[ViewMode] 拒绝绑定：目标不是本地 Owner");
+            return;
+        }
+
+        // 幂等：同一玩家重复调用直接返回；已有其他本地玩家也不改绑
+        if (player == playerObject.transform) return;
+        if (player != null)
+        {
+            Debug.LogWarning("[ViewMode] 已经绑定过本地玩家，忽略新的绑定请求");
+            return;
+        }
+
+        // 单机时 GameManager 可能在 ViewModeController.Awake 之前调用这里，
+        // 所以 BindPlayer 自己保证 cam 已准备好，不依赖两个 Awake 的先后顺序。
+        CacheCameraReferences();
+        if (cam == null)
+        {
+            Debug.LogError("[ViewMode] Main Camera 缺少 Camera 组件，无法绑定视角");
+            return;
+        }
+
+        // 从此只操作这一组本地玩家的组件，不再按 Tag 在场景里找
+        player = playerObject.transform;
+        playerMovement = playerObject.GetComponent<PlayerMovement>();
+        playerShooting = playerObject.GetComponentInChildren<MyPlayerShooting>(true);
+        playerHealth = playerObject.GetComponent<MyPlayerHealth>();
+        playerSetup = playerObject.GetComponent<PlayerNetworkSetup>();
+
+        firstPersonMovement = playerObject.GetComponent<FirstPersonMovement>();
+        if (firstPersonMovement == null)
+            firstPersonMovement = playerObject.AddComponent<FirstPersonMovement>();
+
+        firstPersonShooting = playerObject.GetComponent<FirstPersonShooting>();
+        if (firstPersonShooting == null)
+            firstPersonShooting = playerObject.AddComponent<FirstPersonShooting>();
+
+        // 这两个组件在 Lobby 中生成时已经 Awake 过，缓存的是旧相机；
+        // 本地视角确定后，明确把它们绑定到当前 MainScene 的相机。
+        if (firstPersonMovement != null)
+            firstPersonMovement.BindViewCamera(cam.transform);
+
+        if (firstPersonShooting != null)
+            firstPersonShooting.BindViewCamera(cam.transform);
+
+        // 第一人称时要隐藏的自身模型和第三人称枪
+        List<Renderer> renderers = new List<Renderer>();
+        foreach (Renderer r in playerObject.GetComponentsInChildren<Renderer>(true))
+        {
+            // 只收网格类渲染器：LineRenderer/ParticleSystemRenderer 留给射击特效。
+            // 角色身上那把第三人称的枪（Player/Gun）也在这里被收进来，
+            // 第一人称时一并隐藏——第一人称的枪是相机下的 WeaponRoot。
+            if (r is SkinnedMeshRenderer || r is MeshRenderer)
+                renderers.Add(r);
+        }
+        bodyRenderers = renderers.ToArray();
+
+        // 原 Start 的初始化挪到这里：绑定后才记录俯视模式的“家”
         topDownOffset = cam.transform.position - player.position;
         topDownRotation = cam.transform.rotation;
         orthoSize = cam.orthographicSize;
@@ -141,6 +213,8 @@ public class ViewModeController : MonoBehaviour
         // 第一人称武器只在第一人称显示（俯视时它会正好挡在相机前）
         ResolveWeapon();
         SetWeaponVisible(false);
+
+        Debug.Log("[ViewMode] 已绑定本地玩家视角：" + playerObject.name);
     }
 
     private void Update()
@@ -198,6 +272,9 @@ public class ViewModeController : MonoBehaviour
     {
         if (IsTransitioning || player == null || cam == null) return;
 
+        // 关键：还没被 GameManager 正式解锁前，按空格也不能切换或打开玩法
+        if (!IsGameplayUnlocked()) return;
+
         // 死了就锁死在俯视，不让再切回第一人称
         if (IsPlayerDead()) return;
 
@@ -218,7 +295,8 @@ public class ViewModeController : MonoBehaviour
     /// </summary>
     public void AddRecoil(float verticalDegrees, float horizontalDegrees)
     {
-        if (IsTransitioning || CurrentMode != ViewMode.FirstPerson) return;
+        if (player == null || IsTransitioning || CurrentMode != ViewMode.FirstPerson) return;
+        if (!IsGameplayUnlocked()) return;
 
         pitch = Mathf.Clamp(pitch - verticalDegrees, minPitch, maxPitch);
         yaw += horizontalDegrees;
@@ -413,16 +491,26 @@ public class ViewModeController : MonoBehaviour
     {
         if (cameraFollow != null) cameraFollow.enabled = value;
 
-        // 玩家已经死亡时不要把人“复活”：Death() 关掉的两个组件保持关闭
-        bool enablePlayerComponents = value && (playerHealth == null || !playerHealth.IsPlayerDead);
+        // 玩家已经死亡或玩法尚未解锁时，不能把组件重新打开。
+        bool enablePlayerComponents =
+            value && IsGameplayUnlocked() &&
+            (playerHealth == null || !playerHealth.IsPlayerDead);
         if (playerMovement != null) playerMovement.enabled = enablePlayerComponents;
         if (playerShooting != null) playerShooting.enabled = enablePlayerComponents;
+    }
+
+    private bool IsGameplayUnlocked()
+    {
+        // 单机或没有 PlayerNetworkSetup 的情况按原逻辑允许
+        return playerSetup == null || playerSetup.IsLocalGameplayEnabled;
     }
 
     /// <summary>第一人称的移动/射击逻辑只在第一人称模式里打开</summary>
     private void SetFirstPersonLogicEnabled(bool value)
     {
-        bool allow = value && (playerHealth == null || !playerHealth.IsPlayerDead);
+        bool allow =
+            value && IsGameplayUnlocked() &&
+            (playerHealth == null || !playerHealth.IsPlayerDead);
 
         if (firstPersonMovement != null) firstPersonMovement.enabled = allow;
         if (firstPersonShooting != null) firstPersonShooting.enabled = allow;
@@ -458,36 +546,4 @@ public class ViewModeController : MonoBehaviour
         Cursor.visible = !locked;
     }
 
-    /// <summary>找角色，并收集需要隐藏的渲染器（身体 + 枪的蒙皮网格）</summary>
-    private void ResolvePlayer()
-    {
-        GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
-        if (playerObject == null) return;
-
-        player = playerObject.transform;
-        playerMovement = playerObject.GetComponent<PlayerMovement>();
-        playerShooting = playerObject.GetComponentInChildren<MyPlayerShooting>(true);
-        playerHealth = playerObject.GetComponent<MyPlayerHealth>();
-
-        // 第一人称移动/射击：预制体里挂了就用它；没挂就运行时补一个，
-        // 保证“按 V 切过去就能走、能打”，不依赖场景/预制体的手工挂载。
-        firstPersonMovement = playerObject.GetComponent<FirstPersonMovement>();
-        if (firstPersonMovement == null)
-            firstPersonMovement = playerObject.AddComponent<FirstPersonMovement>();
-
-        firstPersonShooting = playerObject.GetComponent<FirstPersonShooting>();
-        if (firstPersonShooting == null)
-            firstPersonShooting = playerObject.AddComponent<FirstPersonShooting>();
-
-        List<Renderer> renderers = new List<Renderer>();
-        foreach (Renderer r in playerObject.GetComponentsInChildren<Renderer>(true))
-        {
-            // 只收网格类渲染器：LineRenderer/ParticleSystemRenderer 留给射击特效。
-            // 角色身上那把第三人称的枪（Player/Gun）也在这里被收进来，
-            // 第一人称时一并隐藏——第一人称的枪是相机下的 WeaponRoot。
-            if (r is SkinnedMeshRenderer || r is MeshRenderer)
-                renderers.Add(r);
-        }
-        bodyRenderers = renderers.ToArray();
-    }
 }
