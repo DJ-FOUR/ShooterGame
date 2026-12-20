@@ -15,7 +15,7 @@ PlayerSettings:
   companyName: DefaultCompany
   productName: ShooterGame
   defaultCursor: {fileID: 2800000, guid: f6cdce277b7dc034495f09135877a145, type: 3}
-  cursorHotspot: {x: 31, y: 29}
+  cursorHotspot: {x: 2, y: 2}
   m_SplashScreenBackgroundColor: {r: 0.13725491, g: 0.12156863, b: 0.1254902, a: 1}
   m_ShowUnitySplashScreen: 1
   m_ShowUnitySplashLogo: 1

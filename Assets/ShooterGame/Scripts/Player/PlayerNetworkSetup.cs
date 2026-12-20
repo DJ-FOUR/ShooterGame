@@ -15,6 +15,57 @@ public class PlayerNetworkSetup : NetworkBehaviour
     // 当前玩家是否已被允许使用本地玩法
     public bool IsLocalGameplayEnabled { get; private set; } = true;
 
+    // 服务器写入分配结果，Owner 收到后才执行传送。w=0 表示仍在等待，原点也是有效出生点。
+    private NetworkVariable<Vector4> start = new NetworkVariable<Vector4>();
+    public bool HasStartPosition => start.Value.w > 0;
+    public Vector3 StartPosition => start.Value;
+    public bool SpawnFailed { get; set; }
+    public bool ReadyOnServer { get; private set; }
+
+    // 默认只允许 Owner 上报自己的就绪状态。
+    [ServerRpc]
+    public void ReportReadyServerRpc()
+    {
+        if (HasStartPosition && MatchLoading.IsLoading) ReadyOnServer = true;
+    }
+
+    [ClientRpc]
+    public void ScheduleStartClientRpc(double playAt)
+    {
+        if (MatchLoading.IsLoading) MatchLoading.Current.ScheduleStart(playAt);
+    }
+
+    public void AssignPosition(Vector3 point)
+    {
+        if (IsServer && !HasStartPosition)
+            start.Value = new Vector4(point.x, point.y, point.z, 1f);
+    }
+
+    public bool ApplyStartPosition(Quaternion rotation)
+    {
+        var sync = GetComponent<OwnerAuthoritativeNetworkTransform>();
+        if (!IsOwner || !HasStartPosition || sync == null || !sync.CanCommitToTransform)
+        {
+            Debug.LogError("[PlayerNetworkSetup] 无法由本地 Owner 设置出生位置", this);
+            return false;
+        }
+
+        var body = GetComponent<Rigidbody>();
+        if (body != null)
+        {
+            if (!body.isKinematic)
+            {
+                body.velocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+            body.position = StartPosition;
+            body.rotation = rotation;
+        }
+        transform.SetPositionAndRotation(StartPosition, rotation);
+        sync.Teleport(StartPosition, rotation, transform.localScale);
+        return true;
+    }
+
     private void Awake()
     {
         thirdPersonMovement = GetComponent<PlayerMovement>();
@@ -37,6 +88,7 @@ public class PlayerNetworkSetup : NetworkBehaviour
     public override void OnNetworkSpawn()
     {
         base.OnNetworkSpawn();
+        ReadyOnServer = false;
 
         Debug.Log(
             $"[PlayerNetworkSetup] 玩家生成：OwnerClientId={OwnerClientId}, " +

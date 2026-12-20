@@ -8,22 +8,22 @@ public class CameraFollow : MonoBehaviour
     private Transform player;
     private Vector3 offset;
 
-    /// <summary>
-    /// 设置目标时立即重新计算相机相对玩家的偏移量。
-    /// </summary>
-    public void SetTarget(Transform newTarget)
+    public Transform Target => player;
+    public Vector3 Offset => offset;
+
+    // 保留场景设计好的俯视构图，随机出生不会改变角色在屏幕中的位置。
+    private bool hasOffset;
+    public void SetTarget(Transform newTarget, Vector3 referencePosition)
     {
-        player = newTarget;
-
-        if (player == null)
+        if (!hasOffset)
         {
-            offset = Vector3.zero;
-            return;
+            offset = transform.position - referencePosition;
+            hasOffset = true;
         }
-
-        // offset 表示“相机应该相对玩家保持在哪个位置”。
-        offset = transform.position - player.position;
+        player = newTarget;
+        transform.position = player.position + offset;
     }
+
     private void FixedUpdate()
     {
         // 玩家尚未绑定或对象已销毁时不访问 player，

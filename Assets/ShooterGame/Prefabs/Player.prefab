@@ -463,7 +463,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   weapon: {fileID: 0}
   range: 100
-  flashDuration: 0.01
+  flashDuration: 0.042
   recoilPitch: 0.8
   recoilYawRandom: 0.25
   weaponKickDistance: 0.03

@@ -86,6 +86,11 @@ public class FirstPersonShooting : MonoBehaviour
     private Vector3 weaponBaseLocalPosition;
     private Quaternion weaponBaseLocalRotation;
     private float weaponKick;
+    private float lightIntensity;
+    private float tracerWidth;
+
+    // 只供本地准星读取，空枪也有开火反馈。
+    public float LastShotTime { get; private set; } = float.NegativeInfinity;
 
     private void Awake()
     {
@@ -125,6 +130,8 @@ public class FirstPersonShooting : MonoBehaviour
 
         CacheWeaponRoot();
         ResolveMuzzleReferences();
+        if (muzzleLight != null) lightIntensity = muzzleLight.intensity;
+        if (tracer != null) tracerWidth = tracer.widthMultiplier;
 
         if (muzzle == null || tracer == null || muzzleLight == null ||
             gunAudio == null || muzzleFlash == null)
@@ -166,8 +173,8 @@ public class FirstPersonShooting : MonoBehaviour
 
     private void Update()
     {
-        UpdateFlash(Time.deltaTime);
-        UpdateWeaponKick(Time.deltaTime);
+        UpdateFlash(Time.unscaledDeltaTime);
+        UpdateWeaponKick(Time.unscaledDeltaTime);
 
         if (IsBlocked()) return;
 
@@ -234,6 +241,7 @@ public class FirstPersonShooting : MonoBehaviour
         }
 
         weaponKick = 1f;
+        ApplyWeaponPose(1f);
     }
 
     private void SpawnHitEffect(RaycastHit hit)
@@ -250,6 +258,7 @@ public class FirstPersonShooting : MonoBehaviour
 
     private void ShowMuzzleEffects(Vector3 hitPoint)
     {
+        LastShotTime = Time.unscaledTime;
         if (tracer != null)
         {
             Vector3 start = muzzle != null ? muzzle.position : (cam != null ? cam.transform.position : hitPoint);
@@ -270,10 +279,34 @@ public class FirstPersonShooting : MonoBehaviour
         if (flashTimer <= 0f) return;
 
         flashTimer -= deltaTime;
-        if (flashTimer > 0f) return;
+        if (flashTimer > 0f)
+        {
+            float strength = flashTimer / flashDuration;
+            if (muzzleLight != null) muzzleLight.intensity = lightIntensity * strength * strength;
+            if (tracer != null)
+            {
+                tracer.widthMultiplier = tracerWidth * strength;
+            }
+            return;
+        }
 
-        if (tracer != null) tracer.enabled = false;
-        if (muzzleLight != null) muzzleLight.enabled = false;
+        ClearFlash();
+    }
+
+    private void ClearFlash()
+    {
+        flashTimer = 0f;
+
+        if (tracer != null)
+        {
+            tracer.enabled = false;
+            tracer.widthMultiplier = tracerWidth;
+        }
+        if (muzzleLight != null)
+        {
+            muzzleLight.enabled = false;
+            muzzleLight.intensity = lightIntensity;
+        }
     }
 
     private bool IsBlocked()
@@ -325,18 +358,37 @@ public class FirstPersonShooting : MonoBehaviour
 
         weaponKick = Mathf.Max(0f, weaponKick - deltaTime / Mathf.Max(0.01f, weaponKickRecover));
 
-        if (weaponKick <= 0f)
-        {
-            weaponRoot.localPosition = weaponBaseLocalPosition;
-            weaponRoot.localRotation = weaponBaseLocalRotation;
-            return;
-        }
+        // 快速卸力，回位前略向前送。只动枪模，不影响相机和弹道。
+        float kick = weaponKick * weaponKick * (2.6f * weaponKick - 1.6f);
+        ApplyWeaponPose(kick);
+    }
 
-        Vector3 offset = Vector3.back * (weaponKickDistance * weaponKick)
-                         + Vector3.up * (weaponKickDistance * 0.3f * weaponKick);
+    private void ApplyWeaponPose(float kick)
+    {
+        if (weaponRoot == null) return;
 
+        Vector3 offset = (Vector3.back + Vector3.up * 0.3f) * (weaponKickDistance * kick);
         weaponRoot.localPosition = weaponBaseLocalPosition + offset;
         weaponRoot.localRotation = weaponBaseLocalRotation
-                                   * Quaternion.Euler(-weaponKickAngle * weaponKick, 0f, 0f);
+                                   * Quaternion.Euler(-weaponKickAngle * kick, 0f, -weaponKickAngle * 0.22f * kick);
+    }
+
+    private void OnEnable() => Camera.onPreCull += AlignTracer;
+
+    // 镜头在 LateUpdate 才完成转向。渲染前只校准枪口端，另一端保留开火时的命中点。
+    private void AlignTracer(Camera renderingCamera)
+    {
+        if (renderingCamera == cam && flashTimer > 0f && tracer != null && muzzle != null)
+            tracer.SetPosition(0, muzzle.position);
+    }
+
+    private void OnDisable()
+    {
+        Camera.onPreCull -= AlignTracer;
+        if (flashTimer > 0f) ClearFlash();
+        if (muzzleFlash != null) muzzleFlash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        if (weaponKick > 0f) ApplyWeaponPose(0f);
+        weaponKick = 0f;
+        LastShotTime = float.NegativeInfinity;
     }
 }

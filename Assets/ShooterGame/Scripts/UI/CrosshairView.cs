@@ -1,14 +1,9 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 第一人称准星（精简版）：四臂 + 中心点，命中敌人时向外弹开并变色，暴击换成暖红。
-/// 只订阅 GameEvents.HitConfirmed，不认识玩家、枪和敌人 —— 和伤害跳字是同一套解耦方式。
-///
-/// 视觉节点（4 条臂 + 1 个点）在 Awake 里用代码建，所以场景里只需要一个空 RectTransform
-/// 挂上本脚本，不用手工拖 5 个 Image 引用。尺寸、颜色、节奏全部在 Inspector 里改。
-/// 显隐由本脚本按"第一人称 / 无模态面板 / 玩家未死"自动决定，不需要外部调用。
+/// 第一人称准星。开火时四臂轻弹，收到命中确认才显示斜线并播放提示音。
+/// 视觉节点在 Awake 创建，尺寸和颜色在 Inspector 调整。
 /// </summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(CanvasGroup))]
@@ -45,7 +40,19 @@ public class CrosshairView : MonoBehaviour
     [SerializeField] private Color hitColor = new Color(1f, 0.91f, 0.66f, 1f);    // 淡黄
     [SerializeField] private Color critColor = new Color(1f, 0.42f, 0.29f, 1f);   // 暖红
 
+    [Header("命中音效")]
+    [SerializeField] private AudioClip hitSound;
+    [SerializeField] private AudioClip critSound;
+    [SerializeField] private UnityEngine.Audio.AudioMixerGroup output;
+
     private const int ArmCount = 4;
+    private const float ShotDuration = 0.12f;
+    private readonly Image[] marks = new Image[ArmCount];
+    private readonly Vector2[] diagonals = {
+        new Vector2(1, 1), new Vector2(-1, 1), new Vector2(-1, -1), new Vector2(1, -1)
+    };
+    private FirstPersonShooting shooter;
+    private AudioSource speaker;
 
     private static Sprite whiteSprite;
 
@@ -59,7 +66,9 @@ public class CrosshairView : MonoBehaviour
     private RectTransform dotRect;
     private CanvasGroup group;
 
-    private Coroutine playing;
+    private float hitTime = float.NegativeInfinity;
+    private bool critical;
+    private bool animating;
     private bool visible;
 
     private ViewModeController viewMode;
@@ -73,7 +82,11 @@ public class CrosshairView : MonoBehaviour
         group.alpha = 0f;                 // 先隐身，等 Update 按视角决定
 
         BuildVisuals();
-        Render(0f, idleColor, hitGap);    // 摆成静止姿态
+        Render(0f, 0f);
+        speaker = gameObject.AddComponent<AudioSource>();
+        speaker.playOnAwake = false;
+        speaker.spatialBlend = 0f;
+        speaker.outputAudioMixerGroup = output;
     }
 
     /// <summary>
@@ -84,6 +97,7 @@ public class CrosshairView : MonoBehaviour
     {
         if (playerObject == null) return;
 
+        shooter = playerObject.GetComponent<FirstPersonShooting>();
         health = playerObject.GetComponent<MyPlayerHealth>();
         viewMode = FindObjectOfType<ViewModeController>();
 
@@ -94,7 +108,11 @@ public class CrosshairView : MonoBehaviour
     }
 
     private void OnEnable() => GameEvents.HitConfirmed += OnHitConfirmed;
-    private void OnDisable() => GameEvents.HitConfirmed -= OnHitConfirmed;
+    private void OnDisable()
+    {
+        GameEvents.HitConfirmed -= OnHitConfirmed;
+        SetVisible(false);
+    }
 
     private void Update()
     {
@@ -102,6 +120,7 @@ public class CrosshairView : MonoBehaviour
         bool show = viewMode != null
                     && health != null
                     && viewMode.CurrentMode == ViewModeController.ViewMode.FirstPerson
+                    && !viewMode.IsTransitioning
                     && !GameRoot.IsModalPanelOpen
                     && !health.IsPlayerDead;
 
@@ -114,73 +133,65 @@ public class CrosshairView : MonoBehaviour
         visible = value;
         group.alpha = value ? 1f : 0f;
 
-        // 隐藏时掐掉动画，免得切回第一人称还在播上一发的反馈
-        if (value || playing == null) return;
-
-        StopCoroutine(playing);
-        playing = null;
-        Render(0f, idleColor, hitGap);
+        if (value) return;
+        hitTime = float.NegativeInfinity;
+        animating = false;
+        speaker.Stop();
+        Render(0f, 0f);
     }
 
     private void OnHitConfirmed(bool isCrit)
     {
-        if (!visible) return;                            // 俯视模式没有准星，不播
-        if (playing != null) StopCoroutine(playing);     // 连射：重播而不是排队
+        if (!visible) return;
 
-        playing = StartCoroutine(PlayHit(isCrit));
+        hitTime = Time.unscaledTime;
+        critical = isCrit;
+        AudioClip clip = isCrit ? critSound : hitSound;
+        if (clip != null) speaker.PlayOneShot(clip, 0.65f);
     }
 
-    private IEnumerator PlayHit(bool isCrit)
+    // 等本帧射击结束后再取时间。开火和命中可以重叠，连射不会叠加扩散量。
+    private void LateUpdate()
     {
-        Color flash = isCrit ? critColor : hitColor;
-        float targetGap = isCrit ? hitGap * 1.4f : hitGap;   // 暴击扩得更大
+        if (!visible) return;
 
-        // 外扩：快出，先快后慢
-        float t = 0f;
-        while (t < 1f)
-        {
-            t += Time.unscaledDeltaTime / Mathf.Max(0.01f, expandTime);
-            float k = Mathf.Clamp01(t);
-            Render(1f - (1f - k) * (1f - k), flash, targetGap);
-            yield return null;
-        }
+        float now = Time.unscaledTime;
+        float shot = shooter == null ? 0f : Mathf.Clamp01(1f - (now - shooter.LastShotTime) / ShotDuration);
+        float elapsed = now - hitTime;
+        float expand = Mathf.Max(0.01f, expandTime);
+        float hit = elapsed < expand
+            ? Mathf.Lerp(0.55f, 1f, elapsed / expand)
+            : Mathf.Clamp01(1f - (elapsed - expand) / Mathf.Max(0.01f, recoverTime));
 
-        // 回位：慢收，和 DamagePopup 一样用 unscaled 时间
-        t = 1f;
-        while (t > 0f)
-        {
-            t -= Time.unscaledDeltaTime / Mathf.Max(0.01f, recoverTime);
-            Render(Mathf.Clamp01(t), flash, targetGap);
-            yield return null;
-        }
-
-        Render(0f, idleColor, hitGap);
-        playing = null;
+        bool active = shot > 0f || hit > 0f;
+        if (active || animating) Render(shot * shot, hit);
+        animating = active;
     }
 
-    /// <summary>k = 0 静止，1 完全外扩；颜色、间距、中心点缩放都按 k 插值</summary>
-    private void Render(float k, Color flash, float targetGap)
+    private void Render(float shot, float hit)
     {
-        float gap = Mathf.Lerp(baseGap, targetGap, k);
-        Color color = Color.Lerp(idleColor, flash, k);
+        float targetGap = critical ? hitGap * 1.35f : hitGap;
+        float gap = Mathf.Max(baseGap + 4f * shot, Mathf.Lerp(baseGap, targetGap, hit));
+        Color flash = critical ? critColor : hitColor;
+        Color color = Color.Lerp(idleColor, flash, hit);
+        flash.a *= Mathf.Min(1f, hit * 2f);
 
         for (int i = 0; i < ArmCount; i++)
         {
-            if (arms[i] == null) continue;
-
-            bool vertical = i < 2;
-            armRects[i].sizeDelta = vertical
-                ? new Vector2(armThickness, armLength)
-                : new Vector2(armLength, armThickness);
-
             armRects[i].anchoredPosition = armDirs[i] * (gap + armLength * 0.5f);
             arms[i].color = color;
+
+            Image mark = marks[i];
+            mark.enabled = hit > 0f;
+            if (hit <= 0f) continue;
+
+            mark.color = flash;
+            mark.rectTransform.anchoredPosition = diagonals[i] * (6f + hit * (critical ? 5f : 3f));
+            mark.rectTransform.sizeDelta = critical ? new Vector2(13f, 3.5f) : new Vector2(9f, 2.5f);
         }
 
-        if (dot == null) return;
-
         dot.color = color;
-        dotRect.localScale = Vector3.one * Mathf.Lerp(1f, dotPunchScale, k);
+        dotRect.localScale = Vector3.one * Mathf.Lerp(1f, dotPunchScale, hit);
     }
 
     private void BuildVisuals()
@@ -196,6 +207,12 @@ public class CrosshairView : MonoBehaviour
         {
             arms[i] = CreateImage("Arm" + i, sprite, transform);
             armRects[i] = arms[i].rectTransform;
+            armRects[i].sizeDelta = i < 2
+                ? new Vector2(armThickness, armLength)
+                : new Vector2(armLength, armThickness);
+
+            marks[i] = CreateImage("Hit" + i, sprite, transform);
+            marks[i].rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f + i * 90f);
         }
     }
 
@@ -213,6 +230,9 @@ public class CrosshairView : MonoBehaviour
         image.sprite = sprite;
         image.raycastTarget = false;      // 别挡住 UI 点击
         image.color = Color.white;
+        Outline outline = go.AddComponent<Outline>();
+        outline.effectColor = new Color(0.03f, 0.06f, 0.12f, 0.82f);
+        outline.effectDistance = new Vector2(1f, -1f);
         return image;
     }
 

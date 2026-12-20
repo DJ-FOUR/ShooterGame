@@ -32,12 +32,20 @@ public class MyEnemyMovement : MonoBehaviour
         originalSpeed = (config != null) ? config.moveSpeed : nav.speed;
         nav.speed = originalSpeed;
 
-        playerHealth = player.GetComponent<MyPlayerHealth>();
+        if (player != null) playerHealth = player.GetComponent<MyPlayerHealth>();
     }
 
     // Update is called once per frame
     void Update()
     {
+        if (GameRoot.IsLeaving) return;
+        // 原目标离开房间后重新查找，避免继续访问被销毁的 Transform。
+        if (player == null)
+        {
+            player = GameObject.FindGameObjectWithTag("Player");
+            if (player == null) return;
+            playerHealth = player.GetComponent<MyPlayerHealth>();
+        }
         //玩家死亡不追击
         if (playerHealth.IsPlayerDead)
         {

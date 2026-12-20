@@ -23,13 +23,16 @@ public class PlayerMovement : MonoBehaviour
         PlayerConfig config = health != null ? health.Config : null;
         speed = (config != null) ? config.moveSpeed : DefaultSpeed;
     }
-    public void Start()
-    {
-        
-    }
 
     private void Update()
     {
+        if (GameRoot.IsModalPanelOpen)
+        {
+            h = v = 0f;
+            Animating(h, v);
+            return;
+        }
+
         h = Input.GetAxisRaw("Horizontal");
         v = Input.GetAxisRaw("Vertical");
         //鼠标控制旋转
@@ -39,9 +42,13 @@ public class PlayerMovement : MonoBehaviour
     }
     private void FixedUpdate()
     {
-        //键盘控制移动
-        Move(h,v);
-
+        // 物理帧也要检查，避免继续使用打开面板前缓存的方向。
+        if (GameRoot.IsModalPanelOpen)
+        {
+            h = v = 0f;
+            return;
+        }
+        Move(h, v);
     }
     private void Move(float h,float v)
     {
@@ -52,7 +59,6 @@ public class PlayerMovement : MonoBehaviour
     }
     private void Turning()
     {
-        if (GameRoot.IsModalPanelOpen) return; // 模态面板打开时鼠标不控制转向
         //创建相机射线（鼠标位置）
         Ray cameraRay = Camera.main.ScreenPointToRay(Input.mousePosition);
         //用数学平面求交代替地板碰撞体，避免碰撞体阻挡其他Rigidbody

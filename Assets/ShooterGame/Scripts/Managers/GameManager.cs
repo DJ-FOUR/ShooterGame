@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
@@ -6,11 +5,11 @@ using UnityEngine.UI;
 
 public class GameManager : MonoBehaviour
 {
-    [Header("单机玩家生成")]
-    [Tooltip("单机模式在场景加载时生成的玩家预制体")]
+    [Header("玩家生成")]
+    [Tooltip("单机玩家预制体")]
     public GameObject playerPrefab;
 
-    [Tooltip("玩家出生点；留空则用本物体的位置和朝向")]
+    [Tooltip("出生区域中心和相机偏移参考点；留空则用本物体的位置和朝向")]
     public Transform playerSpawnPoint;
 
     [Header("玩家 UI 引用（预制体引用不到场景 UI，生成后由这里绑定）")]
@@ -30,152 +29,174 @@ public class GameManager : MonoBehaviour
     /// </summary>
     public GameObject LocalPlayer => localPlayer;
 
+    private bool bindingFailed;
+    private Transform Origin => playerSpawnPoint != null ? playerSpawnPoint : transform;
+
+    [Header("出生点（相对 PlayerSpawnPoint 的世界 X、Z 偏移，单位米）")]
+    [SerializeField] private Vector2[] spawnOffsets =
+    {
+        new Vector2(-2.5f, -2.5f), new Vector2(0, -2.5f), new Vector2(2.5f, -2.5f),
+        new Vector2(-2.5f, 0), Vector2.zero, new Vector2(2.5f, 0),
+        new Vector2(-2.5f, 2.5f), new Vector2(0, 2.5f), new Vector2(2.5f, 2.5f)
+    };
+
     private void Awake()
     {
-        NetworkManager networkManager = NetworkManager.Singleton;
+        // 静态分数会跨场景保留，只在新一局初始化时清零。
+        MyPlayerScores.Scores = 0;
+        if (scoresText != null) scoresText.text = "0";
 
-        // 联机模式下玩家已经由 NGO 在连接时生成。
-        // 这里只负责单机，不能在 MainScene 再 Instantiate 一个。
-        if (networkManager != null && networkManager.IsListening)
+        var network = NetworkManager.Singleton;
+        if (network != null && network.IsListening) return;
+
+        if (playerPrefab == null || !TryPickPosition(null, out Vector3 position))
+        {
+            Debug.LogError("[GameManager] 缺少玩家预制体或可用出生点", this);
             return;
+        }
 
-        // 单机：GameManager 还是负责创建玩家，然后走统一的绑定函数
-        GameObject player = SpawnLocalPlayer();
-        if (player != null)
-            BindLocalPlayer(player);
+        var player = Instantiate(playerPrefab, position, Origin.rotation);
+        player.name = "Player";
+        if (!TryBindLocalPlayer(player))
+        {
+            player.SetActive(false);
+            Debug.LogError("[GameManager] 单机绑定失败，已停用玩家", this);
+        }
     }
 
     private void Update()
     {
-        // 已经绑定过就什么都不做；这个判断也保证 Update 里的轮询只生效一次
-        if (localPlayer != null) return;
-
-        NetworkManager networkManager = NetworkManager.Singleton;
-        if (networkManager == null ||
-            !networkManager.IsListening ||
-            networkManager.LocalClient == null)
+        if (!MatchLoading.CanBindPlayers || GameRoot.IsLeaving) return;
+        var network = NetworkManager.Singleton;
+        if (network != null && network.IsServer && network.IsListening)
         {
-            return;
-        }
-
-        // 只找当前客户端自己的玩家对象，不能用 Tag 在所有玩家中随便找一个
-        NetworkObject playerObject = networkManager.LocalClient.PlayerObject;
-        if (playerObject == null || !playerObject.IsSpawned)
-            return;
-
-        // 保险：确保拿到的确实是本机拥有的对象
-        if (!playerObject.IsOwner)
-            return;
-
-        // GameManager 只存在于 MainScene，Update 能跑到这里说明 MainScene 已加载。
-        BindLocalPlayer(playerObject.gameObject);
-
-        // 本地 HUD、相机、视角、准星都已在 BindLocalPlayer 中绑定好。
-        // 最后才给这个联机的本地 Owner 解锁玩法。
-        // 这个分支只处理 NGO 的本地玩家，单机仍保持 prefab 原有的组件启用状态。
-        if (localPlayer == playerObject.gameObject)
-        {
-            PlayerNetworkSetup setup = playerObject.GetComponent<PlayerNetworkSetup>();
-            if (setup != null)
+            foreach (var client in network.ConnectedClientsList)
             {
-                setup.SetLocalGameplayEnabled(true);
-                Debug.Log("[GameManager] 联机本地玩家绑定完成，已解锁本地玩法");
-            }
-            else
-            {
-                Debug.LogError("[GameManager] 联机本地玩家缺少 PlayerNetworkSetup，无法解锁输入");
+                var player = client.PlayerObject;
+                if (player != null && player.IsSpawned &&
+                    player.TryGetComponent(out PlayerNetworkSetup remote) && !remote.HasStartPosition)
+                    AssignStartPosition(remote);
             }
         }
-    }
 
-    /// <summary>单机：从预制体生成玩家，只负责创建和放置。</summary>
-    private GameObject SpawnLocalPlayer()
-    {
-        if (playerPrefab == null)
+        if (localPlayer != null || bindingFailed) return;
+        if (network == null || !network.IsListening || network.LocalClient == null) return;
+
+        var obj = network.LocalClient.PlayerObject;
+        if (obj == null || !obj.IsSpawned || !obj.IsOwner) return;
+
+        var setup = obj.GetComponent<PlayerNetworkSetup>();
+        if (setup == null)
         {
-            Debug.LogWarning("[GameManager] 没有配置 playerPrefab，单机不会生成玩家");
-            return null;
-        }
-
-        Transform point = playerSpawnPoint != null ? playerSpawnPoint : transform;
-
-        // 只创建对象并返回，不在这里绑定 UI
-        GameObject player = Instantiate(playerPrefab, point.position, point.rotation);
-        player.name = "Player";
-        return player;
-    }
-
-    /// <summary>
-    /// 单机和联机共用的本地绑定入口：HUD、相机、视角、准星都只绑定本地 Owner。
-    /// </summary>
-    private void BindLocalPlayer(GameObject player)
-    {
-        if (player == null) return;
-
-        // 幂等保护：同一个玩家重复调用不会重复绑定
-        if (localPlayer == player) return;
-
-        // 如果已有另一个本地玩家，不覆盖，避免误绑到远端玩家
-        if (localPlayer != null)
-        {
-            Debug.LogWarning("[GameManager] 已绑定过本地玩家，忽略新的绑定请求");
+            Debug.LogError("[GameManager] 缺少 PlayerNetworkSetup", obj);
+            bindingFailed = true;
             return;
         }
-        // 玩家生命绑定UI
-        MyPlayerHealth health = player.GetComponent<MyPlayerHealth>();
-        if (health != null)
+
+        if (!setup.HasStartPosition) return;
+
+        if (!setup.ApplyStartPosition(Origin.rotation) || !TryBindLocalPlayer(obj.gameObject))
         {
-            health.BindUI(playerHealthText, damageImage, playerHealthSlider);
-        }
-        else
-        {
-            Debug.LogError("[GameManager] 本地玩家缺少 MyPlayerHealth");
-        }
-        // 玩家得分绑定UI
-        MyPlayerScores scores = player.GetComponent<MyPlayerScores>();
-        if (scores != null)
-        {
-            scores.ScoresText = scoresText;
-        }
-        else
-        {
-            Debug.LogError("[GameManager] 本地玩家缺少 MyPlayerScores");
-        }
-        // 输入玩家位置方便相机跟随
-        CameraFollow cameraFollow = FindObjectOfType<CameraFollow>();
-        if (cameraFollow != null)
-        {
-            cameraFollow.SetTarget(player.transform);
-        }
-        else
-        {
-            Debug.LogError("[GameManager] 场景里没有 CameraFollow，无法绑定相机");
+            bindingFailed = true;
+            return;
         }
 
-        // 把同一个本地 Owner 交给视角控制器。
-        // BindPlayer 会替代旧的 ResolvePlayer/Awake 按 Tag 找人。
-        ViewModeController viewMode = FindObjectOfType<ViewModeController>();
-        if (viewMode != null)
+        if (MatchLoading.IsLoading) MatchLoading.Current.PlayerBound(setup);
+        else setup.SetLocalGameplayEnabled(true);
+        Debug.Log($"[GameManager] 玩家 {obj.OwnerClientId} 出生于 {obj.transform.position}，本地绑定成功");
+    }
+
+    // 服务器按连接顺序占位。即使前一个玩家还没收到坐标，也不能再分配那个点。
+    private readonly List<PlayerNetworkSetup> assigned = new List<PlayerNetworkSetup>();
+
+    private void AssignStartPosition(PlayerNetworkSetup setup)
+    {
+        if (!setup.IsServer || setup.HasStartPosition || setup.SpawnFailed) return;
+        assigned.RemoveAll(p => p == null || !p.IsSpawned);
+        if (!TryPickPosition(assigned, out Vector3 position))
         {
-            viewMode.BindPlayer(player);
+            setup.SpawnFailed = true;
+            Debug.LogError("[GameManager] 没有安全的空闲出生点，未解锁该玩家", setup);
+            return;
         }
-        else
+        setup.AssignPosition(position);
+        assigned.Add(setup);
+    }
+
+    private bool TryPickPosition(List<PlayerNetworkSetup> reserved, out Vector3 position)
+    {
+        var available = new List<Vector3>();
+        foreach (Vector2 offset in spawnOffsets)
         {
-            Debug.LogError("[GameManager] 场景里没有 ViewModeController，无法绑定视角");
+            Vector3 point = Origin.position + new Vector3(offset.x, 0, offset.y);
+            if (IsFree(point, reserved)) available.Add(point);
         }
 
-        // 准星的显隐依赖本地玩家的死亡状态，也只能绑定这个本地 Owner。
-        CrosshairView crosshair = FindObjectOfType<CrosshairView>();
-        if (crosshair != null)
+        // 配置点用完后逐圈向外找可行走位置，避免回退到已占用的原点。
+        for (int ring = 2; available.Count == 0 && ring <= 5; ring++)
         {
-            crosshair.BindPlayer(player);
-        }
-        else
-        {
-            Debug.LogError("[GameManager] 场景里没有 CrosshairView，无法绑定准星");
+            for (int x = -ring; x <= ring; x++)
+            for (int z = -ring; z <= ring; z++)
+            {
+                if (Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) != ring) continue;
+                Vector3 point = Origin.position + new Vector3(x, 0, z) * 2.5f;
+                if (UnityEngine.AI.NavMesh.SamplePosition(point, out _, 0.35f, UnityEngine.AI.NavMesh.AllAreas)
+                    && IsFree(point, reserved)) available.Add(point);
+            }
         }
 
-        // 记录已经绑定的本地玩家。Update 下一帧看到它非空就不会再进来。
+        position = available.Count == 0 ? default : available[Random.Range(0, available.Count)];
+        return available.Count > 0;
+    }
+
+    private static bool IsFree(Vector3 point, List<PlayerNetworkSetup> reserved)
+    {
+        if (reserved == null) return true;
+        foreach (var other in reserved)
+        {
+            if ((point - other.StartPosition).sqrMagnitude < 4f ||
+                (point - other.transform.position).sqrMagnitude < 4f) return false;
+        }
+        return true;
+    }
+
+    private bool TryBindLocalPlayer(GameObject player)
+    {
+        if (player == null) return false;
+        if (localPlayer != null) return localPlayer == player;
+
+        var health = player.GetComponent<MyPlayerHealth>();
+        Camera cam = Camera.main;
+        if (health == null || cam == null)
+        {
+            Debug.LogError(health == null ? "[GameManager] 缺少 MyPlayerHealth" :
+                "[GameManager] 未找到启用的 MainCamera", this);
+            return false;
+        }
+
+        var follow = cam.GetComponent<CameraFollow>();
+        var view = cam.GetComponent<ViewModeController>();
+        // 单机在 Awake 绑定，同一相机上的脚本可能还没执行 OnEnable。检查组件勾选状态。
+        if (follow == null || !follow.enabled || view == null || !view.enabled)
+        {
+            Debug.LogError("[GameManager] 主相机必须启用 CameraFollow 和 ViewModeController", cam);
+            return false;
+        }
+
+        // 先对齐镜头，视角控制器随后记录的俯视偏移才不会包含随机出生位移。
+        follow.SetTarget(player.transform, Origin.position);
+        if (!view.TryBindPlayer(player)) return false;
+
+        health.BindUI(playerHealthText, damageImage, playerHealthSlider);
+        var scores = player.GetComponent<MyPlayerScores>();
+        if (scores != null && scoresText != null) scores.ScoresText = scoresText;
+        else Debug.LogWarning("[GameManager] 缺少分数组件或文本", this);
+
+        var crosshair = FindObjectOfType<CrosshairView>();
+        if (crosshair != null) crosshair.BindPlayer(player);
+        else Debug.LogWarning("[GameManager] 未找到准星", this);
+
         localPlayer = player;
+        return true;
     }
 }

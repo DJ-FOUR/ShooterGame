@@ -1,5 +1,5 @@
 using UnityEngine;
-using UnityEngine.UI;
+using TMPro;
 
 /// <summary>
 /// 结算面板的视图：挂在 GameOver 预制体根上。
@@ -13,8 +13,8 @@ using UnityEngine.UI;
 public class GameOverView : MonoBehaviour
 {
     [Header("文本")]
-    [SerializeField] private Text titleText;
-    [SerializeField] private Text scoreText;
+    [SerializeField] private TMP_Text titleText;
+    [SerializeField] private TMP_Text scoreText;
 
     [Header("标题配色")]
     [SerializeField] private Color victoryColor = Color.white;

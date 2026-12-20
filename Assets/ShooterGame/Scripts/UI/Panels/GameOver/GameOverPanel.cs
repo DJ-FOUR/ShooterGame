@@ -15,7 +15,8 @@ public class GameOverPanel : BasePanel
     {
         this.victory = victory;
 
-        IsModal = true;              // 暂停 + 屏蔽输入
+        IsModal = true;
+        PausesGame = true;
         IsSceneScoped = true;        // 只服务 MainScene，回主菜单时直接销毁实例
         AllowEscapeClose = false;    // Esc 不能关，只能点按钮走
     }

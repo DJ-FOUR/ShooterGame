@@ -79,16 +79,6 @@ public class MyPlayerShooting : MonoBehaviour
         //播放粒子特效
         gunParticle.Play();
 
-        //先用相机射线找出鼠标指着的3D点（数学平面求交，不依赖地板碰撞体）
-        Ray aimRay = Camera.main.ScreenPointToRay(Input.mousePosition);
-        Plane aimPlane = new Plane(Vector3.up, new Vector3(0f, 0.31f, 0f));
-
-        Vector3 aimPoint;
-        if (aimPlane.Raycast(aimRay, out float hitDistance))
-            aimPoint = aimRay.GetPoint(hitDistance);
-        else
-            aimPoint = aimRay.GetPoint(100);
-
         //脚本挂在枪口节点上，transform.position 即枪口位置
         Vector3 muzzle = transform.position;
         //射线从碰撞体内部出发会漏检：先从身体向枪口补检，被挡住就把开火点拉回障碍物外侧
@@ -99,7 +89,9 @@ public class MyPlayerShooting : MonoBehaviour
             muzzle = muzzleBlock.point - toMuzzle.normalized * 0.01f;
         }
         shootRay.origin = muzzle;
-        shootRay.direction = (aimPoint - muzzle).normalized;
+        // PlayerMovement.Turning() 负责角色转向，先用相机射线找出鼠标指着的3D点（数学平面求交，不依赖地板碰撞体）
+        // 子弹始终沿 GunBarrelEnd 的局部 Z 轴正向射出，避免鼠标靠近身体时反向射击。
+        shootRay.direction = transform.forward;
         gunLine.SetPosition(0, muzzle);
 
         if (Physics.Raycast(shootRay, out shootHit, 100, shootMask))    //检测射线是否命中碰撞体

@@ -12,7 +12,7 @@ using UnityEngine;
 ///           所以不会出现硬切跳变。
 ///
 /// 设计约束：
-///   1. 相机 Transform 在任意时刻只有一个写手（本脚本或 CameraFollow）；
+///   1. 相机 Transform 在任意时刻只有一个写手（开场由 IntroCameraController 控制，之后由本脚本或 CameraFollow 控制）；
 ///   2. 光标锁定只在本脚本里写，面板打开时自动释放；
 ///   3. 过渡中不读任何游戏输入，避免两套逻辑抢 Rigidbody。
 /// </summary>
@@ -118,15 +118,15 @@ public class ViewModeController : MonoBehaviour
     }
 
     /// <summary>
-    /// 唯一绑定入口：由 GameManager.BindLocalPlayer() 在确认本地玩家之后调用。
+    /// 唯一绑定入口：由 GameManager.TryBindLocalPlayer() 在确认本地玩家之后调用。
     /// 只初始化本地 Owner；重复绑定或误传远端副本都会被拒绝。
     /// </summary>
-    public void BindPlayer(GameObject playerObject)
+    public bool TryBindPlayer(GameObject playerObject)
     {
         if (playerObject == null)
         {
             Debug.LogWarning("[ViewMode] BindPlayer 收到空玩家");
-            return;
+            return false;
         }
 
         // 单机 Instantiate 的预制体也有 NetworkObject，但 IsSpawned=false；
@@ -135,15 +135,15 @@ public class ViewModeController : MonoBehaviour
         if (networkObject != null && networkObject.IsSpawned && !networkObject.IsOwner)
         {
             Debug.LogWarning("[ViewMode] 拒绝绑定：目标不是本地 Owner");
-            return;
+            return false;
         }
 
         // 幂等：同一玩家重复调用直接返回；已有其他本地玩家也不改绑
-        if (player == playerObject.transform) return;
+        if (player == playerObject.transform) return true;
         if (player != null)
         {
             Debug.LogWarning("[ViewMode] 已经绑定过本地玩家，忽略新的绑定请求");
-            return;
+            return false;
         }
 
         // 单机时 GameManager 可能在 ViewModeController.Awake 之前调用这里，
@@ -152,7 +152,7 @@ public class ViewModeController : MonoBehaviour
         if (cam == null)
         {
             Debug.LogError("[ViewMode] Main Camera 缺少 Camera 组件，无法绑定视角");
-            return;
+            return false;
         }
 
         // 从此只操作这一组本地玩家的组件，不再按 Tag 在场景里找
@@ -215,6 +215,7 @@ public class ViewModeController : MonoBehaviour
         SetWeaponVisible(false);
 
         Debug.Log("[ViewMode] 已绑定本地玩家视角：" + playerObject.name);
+        return true;
     }
 
     private void Update()
@@ -228,14 +229,17 @@ public class ViewModeController : MonoBehaviour
             return;
         }
 
-        if (IsTransitioning) return;
-
         // 面板打开时：不读视角输入，并把光标还给 UI
         if (GameRoot.IsModalPanelOpen)
         {
+#if UNITY_EDITOR
+            restoreGameViewCursor = true;
+#endif
             SetCursorLocked(false);
             return;
         }
+
+        if (IsTransitioning) return;
 
         if (CurrentMode == ViewMode.FirstPerson)
         {
@@ -270,7 +274,7 @@ public class ViewModeController : MonoBehaviour
     /// <summary>外部（UI 按钮 / 调试）也能调用</summary>
     public void ToggleView()
     {
-        if (IsTransitioning || player == null || cam == null) return;
+        if (MatchLoading.IsLoading || IsTransitioning || player == null || cam == null) return;
 
         // 关键：还没被 GameManager 正式解锁前，按空格也不能切换或打开玩法
         if (!IsGameplayUnlocked()) return;
@@ -367,7 +371,7 @@ public class ViewModeController : MonoBehaviour
                 Bezier(fromPos, control, eyePos, e),
                 Quaternion.Slerp(fromRot, toRot, e));
 
-            cam.projectionMatrix = LerpMatrix(fromMatrix, toMatrix, e);
+            cam.projectionMatrix = CameraProjectionUtils.LerpMatrix(fromMatrix, toMatrix, e);
 
             // 相机快贴到身体时再隐藏，避免从俯视视角看到角色突然消失
             SetBodyVisible(e < hideBodyAt);
@@ -416,13 +420,13 @@ public class ViewModeController : MonoBehaviour
                 Bezier(fromPos, control, homePos, e),
                 Quaternion.Slerp(fromRot, topDownRotation, e));
 
-            cam.projectionMatrix = LerpMatrix(fromMatrix, toMatrix, e);
+            cam.projectionMatrix = CameraProjectionUtils.LerpMatrix(fromMatrix, toMatrix, e);
 
             yield return null;
         }
 
         // 4) 收尾：恢复真正的正交相机，交还给 CameraFollow
-        FinishOrtho(homePos, topDownRotation);
+        CameraProjectionUtils.FinishOrtho(cam, homePos, topDownRotation, orthoSize);
         CurrentMode = ViewMode.TopDown;
         IsTransitioning = false;
 
@@ -462,29 +466,12 @@ public class ViewModeController : MonoBehaviour
         cam.ResetProjectionMatrix();
     }
 
-    private void FinishOrtho(Vector3 position, Quaternion rotation)
-    {
-        cam.transform.SetPositionAndRotation(position, rotation);
-        cam.orthographic = true;
-        cam.orthographicSize = orthoSize;
-        cam.ResetProjectionMatrix();
-    }
-
     // ─────────────────────────── 工具 ───────────────────────────
 
     private static Vector3 Bezier(Vector3 a, Vector3 b, Vector3 c, float t)
     {
         float u = 1f - t;
         return u * u * a + 2f * u * t * b + t * t * c;
-    }
-
-    /// <summary>矩阵逐元素插值（Unity 的 Matrix4x4 没有内置 Lerp）</summary>
-    private static Matrix4x4 LerpMatrix(Matrix4x4 a, Matrix4x4 b, float t)
-    {
-        Matrix4x4 result = new Matrix4x4();
-        for (int i = 0; i < 16; i++)
-            result[i] = Mathf.Lerp(a[i], b[i], t);
-        return result;
     }
 
     private void SetTopDownComponentsEnabled(bool value)
@@ -540,8 +527,32 @@ public class ViewModeController : MonoBehaviour
         }
     }
 
+#if UNITY_EDITOR
+    private bool restoreGameViewCursor;
+
+    // Unity 2022.3 的 GameView 按 Esc 后会禁止锁定和隐藏光标，通常要点击才恢复。
+    // 只在关闭面板并返回第一人称后恢复一次，保留编辑器失焦时的解锁行为。
+    private void RestoreGameViewCursor()
+    {
+        if (!restoreGameViewCursor || Input.GetKey(KeyCode.Escape) ||
+            !Application.isFocused || UnityEditor.EditorApplication.isPaused) return;
+
+        var window = UnityEditor.EditorWindow.focusedWindow;
+        if (window == null || window.GetType().FullName != "UnityEditor.GameView") return;
+
+        restoreGameViewCursor = false;
+        var allowCursor = window.GetType().GetMethod("AllowCursorLockAndHide",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+            null, new[] { typeof(bool) }, null);
+        allowCursor?.Invoke(window, new object[] { true });
+    }
+#endif
+
     private void SetCursorLocked(bool locked)
     {
+#if UNITY_EDITOR
+        if (locked) RestoreGameViewCursor();
+#endif
         Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible = !locked;
     }

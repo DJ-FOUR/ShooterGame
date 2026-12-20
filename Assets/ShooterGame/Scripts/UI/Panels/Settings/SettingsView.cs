@@ -40,8 +40,8 @@ public class SettingsView : MonoBehaviour
     /// </summary>
     public event Action ResetRequested;
 
-    private static readonly Color NormalColor = new Color(0.20f, 0.18f, 0.16f, 1f);
-    private static readonly Color SelectedColor = new Color(0.85f, 0.68f, 0.35f, 1f);
+    private static readonly Color NormalColor = new Color(0.16f, 0.24f, 0.34f, 1f);
+    private static readonly Color SelectedColor = new Color(0.14f, 0.43f, 0.50f, 1f);
 
     private void Start()
     {

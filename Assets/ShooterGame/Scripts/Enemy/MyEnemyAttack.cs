@@ -18,7 +18,7 @@ public class MyEnemyAttack : MonoBehaviour
     private void Awake()
     {
         player = GameObject.FindGameObjectWithTag("Player");    //通过标签找到玩家
-        myPlayerHealth = player.GetComponent<MyPlayerHealth>();
+        if (player != null) myPlayerHealth = player.GetComponent<MyPlayerHealth>();
         enemyIdleAnim = GetComponent<Animator>();
 
         // 从数据表读取攻击数值（数据表挂在 MyEnemyHealth 上，这里取同一份）
@@ -40,6 +40,14 @@ public class MyEnemyAttack : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        if (GameRoot.IsLeaving) return;
+        if (player == null)
+        {
+            playerInRange = false;
+            player = GameObject.FindGameObjectWithTag("Player");
+            if (player == null) return;
+            myPlayerHealth = player.GetComponent<MyPlayerHealth>();
+        }
         realTime += Time.deltaTime;
         if (playerInRange && realTime >= attackInterval && !myPlayerHealth.IsPlayerDead)
         {

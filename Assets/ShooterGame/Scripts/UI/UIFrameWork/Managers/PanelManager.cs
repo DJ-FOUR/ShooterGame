@@ -27,7 +27,7 @@ public class PanelManager
     /// <summary>栈顶面板，没有则为 null</summary>
     public BasePanel Top => stackPanel.Count > 0 ? stackPanel.Peek() : null;
 
-    /// <summary>是否有模态面板打开（用于决定暂停和是否屏蔽玩家输入）</summary>
+    /// <summary>是否有模态面板打开（用于屏蔽本地玩家输入）</summary>
     public bool IsModalOpen
     {
         get
@@ -108,10 +108,24 @@ public class PanelManager
         else ui.Hide(panel.Root);
     }
 
-    /// <summary>只有"在游戏场景 + 有模态面板"才暂停（数据面板不算）</summary>
+    private float? timeScaleBeforePause;
+
     private void ApplyPause()
     {
-        bool inGame = SceneManager.GetActiveScene().name == "MainScene";
-        Time.timeScale = (inGame && IsModalOpen) ? 0f : 1f;
+        if (SceneManager.GetActiveScene().name == "MainScene")
+        {
+            foreach (var panel in stackPanel)
+            {
+                if (!panel.PausesGame) continue;
+                timeScaleBeforePause ??= Time.timeScale;
+                Time.timeScale = 0f;
+                return;
+            }
+        }
+
+        // 仅恢复本管理器暂停过的时间，开关设置不修改游戏速度。
+        if (!timeScaleBeforePause.HasValue) return;
+        Time.timeScale = timeScaleBeforePause.Value;
+        timeScaleBeforePause = null;
     }
 }

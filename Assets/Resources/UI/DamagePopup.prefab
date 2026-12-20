@@ -53,6 +53,8 @@ MonoBehaviour:
   duration: 0.8
   riseDistance: 70
   startScale: 1.4
+  normalColor: {r: 1.0, g: 0.9804, b: 0.9412, a: 1}
+  critColor: {r: 1.0, g: 0.4235, b: 0.3294, a: 1}
 --- !u!1 &6394055185067875358
 GameObject:
   m_ObjectHideFlags: 0
@@ -64,6 +66,7 @@ GameObject:
   - component: {fileID: 8771024608919291460}
   - component: {fileID: 839914669002244982}
   - component: {fileID: 4684129917713619733}
+  - component: {fileID: 2026122101}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -111,7 +114,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 1.0, g: 0.9804, b: 0.9412, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -119,9 +122,9 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 46238fb1ad7a7a84ba8954c1c860994c, type: 3}
     m_FontSize: 36
-    m_FontStyle: 1
+    m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
     m_MaxSize: 40
@@ -132,3 +135,18 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: 
+--- !u!114 &2026122101
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6394055185067875358}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e19747de3f5aca642ab2be37e372fb86, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  m_EffectColor: {r: 0.0627, g: 0.051, b: 0.1059, a: 0.92}
+  m_EffectDistance: {x: 1.7, y: -1.7}
+  m_UseGraphicAlpha: 1

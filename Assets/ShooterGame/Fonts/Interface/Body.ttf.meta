@@ -1,0 +1,23 @@
+fileFormatVersion: 2
+guid: 8d3e0d720e6e4d86a00fd0b0d1266fcd
+TrueTypeFontImporter:
+  externalObjects: {}
+  serializedVersion: 4
+  fontSize: 16
+  forceTextureCase: -2
+  characterSpacing: 0
+  characterPadding: 1
+  includeFontData: 1
+  fontNames:
+  - Shooter UI Body
+  - Noto Sans SC
+  fallbackFontReferences:
+  - {fileID: 12800000, guid: e5b81bf9a50032d43970d3fdacff747b, type: 3}
+  customCharacters:
+  fontRenderingMode: 0
+  ascentCalculationMode: 1
+  useLegacyBoundsCalculation: 0
+  shouldRoundAdvanceValue: 1
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

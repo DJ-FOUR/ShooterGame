@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -60,13 +60,27 @@ public class GameOverWatcher : MonoBehaviour
 
     private void Update()
     {
-        if (finished) return;
+        if (finished || MatchLoading.IsLoading) return;
         if (SceneManager.GetActiveScene().name != "MainScene") return;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // 调试时跳过战斗判定，沿用正常结算流程。
+        if (Input.GetKeyDown(KeyCode.F8))
+        {
+            Finish(true);
+            return;
+        }
+        if (Input.GetKeyDown(KeyCode.F9))
+        {
+            Finish(false);
+            return;
+        }
+#endif
 
         elapsed += Time.deltaTime;
 
         // ① 失败：玩家死亡，不用等稳定时间
-        if (player != null && player.IsPlayerDead)
+        if ((player != null && player.IsPlayerDead))
         {
             Finish(false);
             return;

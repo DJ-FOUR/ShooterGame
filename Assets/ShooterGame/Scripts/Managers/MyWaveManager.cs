@@ -36,6 +36,7 @@ public class MyWaveManager : MonoBehaviour
 
     void Update()
     {
+        if (GameRoot.IsLeaving || MatchLoading.IsLoading) return;
         //当前波次刷完
         if (finished) return;       
         //正在刷当前波次
