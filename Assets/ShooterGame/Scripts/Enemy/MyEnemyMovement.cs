@@ -1,13 +1,15 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using Unity.Netcode;
 
 public class MyEnemyMovement : MonoBehaviour
 {
     private GameObject player;
     private NavMeshAgent nav;
-    private MyPlayerHealth playerHealth;
+    private float searchTimer;
+    [Min(0.01f)] public float searchInterval = 0.5f;
 
     //击退
     private Vector3 knockbackDir;
@@ -23,8 +25,7 @@ public class MyEnemyMovement : MonoBehaviour
 
     void Awake()
     {
-        player = GameObject.FindGameObjectWithTag("Player");
-        nav=GetComponent<NavMeshAgent>();
+        nav = GetComponent<NavMeshAgent>();
 
         // 移速来自数据表；没配时沿用预制体上 NavMeshAgent.speed
         MyEnemyHealth health = GetComponent<MyEnemyHealth>();
@@ -32,25 +33,34 @@ public class MyEnemyMovement : MonoBehaviour
         originalSpeed = (config != null) ? config.moveSpeed : nav.speed;
         nav.speed = originalSpeed;
 
-        if (player != null) playerHealth = player.GetComponent<MyPlayerHealth>();
+        // 联机模式下，禁止普通客户端控制敌人移动
+        if (NetworkManager.Singleton != null &&
+            NetworkManager.Singleton.IsListening &&
+            !NetworkManager.Singleton.IsServer)
+        {
+            nav.enabled = false;
+            enabled = false;
+        }
     }
 
     // Update is called once per frame
     void Update()
     {
         if (GameRoot.IsLeaving) return;
-        // 原目标离开房间后重新查找，避免继续访问被销毁的 Transform。
+
+        // 定时选择最近的存活玩家，原目标死亡或离开后也能继续追击。
+        searchTimer -= Time.deltaTime;
+        if (searchTimer <= 0f)
+        {
+            searchTimer = searchInterval;
+            player = FindNearestPlayer();
+        }
+
+        // 没有目标时清除旧路线，保留下一次搜索。
         if (player == null)
         {
-            player = GameObject.FindGameObjectWithTag("Player");
-            if (player == null) return;
-            playerHealth = player.GetComponent<MyPlayerHealth>();
-        }
-        //玩家死亡不追击
-        if (playerHealth.IsPlayerDead)
-        {
-            nav.enabled = false;
-            enabled = false;
+            if (nav.isOnNavMesh && nav.hasPath)
+                nav.ResetPath();
             return;
         }
         //减速计时
@@ -69,8 +79,34 @@ public class MyEnemyMovement : MonoBehaviour
             return;
         }
         nav.SetDestination(player.transform.position);
+    }
+    // 查找距离敌人最近的存活玩家
+    private GameObject FindNearestPlayer()
+    {
+        GameObject[] players = GameObject.FindGameObjectsWithTag("Player");
 
+        GameObject nearestPlayer = null;
+        float minDistance = float.MaxValue;
 
+        foreach (GameObject target in players)
+        {
+            // 跳过死亡的玩家
+            MyPlayerHealth health = target.GetComponent<MyPlayerHealth>();
+            if (health == null || health.IsPlayerDead) continue;
+
+            // 计算敌人与玩家的距离
+            float distance = Vector3.Distance(
+                transform.position, target.transform.position);
+
+            // 记录距离最近的玩家
+            if (distance < minDistance)
+            {
+                minDistance = distance;
+                nearestPlayer = target;
+            }
+        }
+
+        return nearestPlayer;
     }
 
     //受击时由 MyEnemyHealth 调用

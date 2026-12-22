@@ -1,90 +1,103 @@
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Threading;
+﻿using System.Collections.Generic;
 using UnityEngine;
+using Unity.Netcode;
 
 public class MyEnemyAttack : MonoBehaviour
 {
-    // 数值来自同一物体上的 MyEnemyHealth.config
-    private float damage;           //攻击伤害
-    private float attackInterval;   //攻击间隔
+    private float damage;
+    private float attackInterval;
     private float realTime;
-    private bool playerInRange = false;     //玩家是否在扣血范围内
-    private MyPlayerHealth myPlayerHealth;
-    private GameObject player;      //找到玩家
-    private Animator enemyIdleAnim;     //玩家死亡播放待机动画
+
+    private MyEnemyHealth enemyHealth;
+
+    // 记录攻击范围内的玩家碰撞体
+    private readonly HashSet<Collider> targets = new();
+
+    // 记录本次攻击已经受到攻击的玩家，防止重复扣血
+    private readonly HashSet<MyPlayerHealth> attackedPlayers = new();
 
     private void Awake()
     {
-        player = GameObject.FindGameObjectWithTag("Player");    //通过标签找到玩家
-        if (player != null) myPlayerHealth = player.GetComponent<MyPlayerHealth>();
-        enemyIdleAnim = GetComponent<Animator>();
+        enemyHealth = GetComponent<MyEnemyHealth>();
 
-        // 从数据表读取攻击数值（数据表挂在 MyEnemyHealth 上，这里取同一份）
-        MyEnemyHealth health = GetComponent<MyEnemyHealth>();
-        EnemyConfig config = health != null ? health.Config : null;
-        if (config != null)
-        {
-            damage = config.damage;
-            attackInterval = config.attackInterval;
-        }
-        else
-        {
-            damage = 10f;
-            attackInterval = 2.5f;
-        }
+        EnemyConfig config = enemyHealth.Config;
+
+        damage = config != null ? config.damage : 10f;
+        attackInterval = config != null ? config.attackInterval : 2.5f;
+
         realTime = attackInterval;
     }
 
-    // Update is called once per frame
-    void Update()
+    // 单机允许执行，联机只有服务器允许执行攻击
+    private bool CanAttack()
+    {
+        return NetworkManager.Singleton == null
+            || !NetworkManager.Singleton.IsListening
+            || NetworkManager.Singleton.IsServer;
+    }
+
+    private void Update()
     {
         if (GameRoot.IsLeaving) return;
-        if (player == null)
-        {
-            playerInRange = false;
-            player = GameObject.FindGameObjectWithTag("Player");
-            if (player == null) return;
-            myPlayerHealth = player.GetComponent<MyPlayerHealth>();
-        }
+        if (!CanAttack()) return;
+        if (enemyHealth.CurrentHealth() <= 0) return;
+
+        // 累计攻击时间
         realTime += Time.deltaTime;
-        if (playerInRange && realTime >= attackInterval && !myPlayerHealth.IsPlayerDead)
+
+        // 攻击冷却尚未结束
+        if (realTime < attackInterval) return;
+
+        // 攻击范围内所有存活玩家
+        if (AttackAllTargets())
         {
-            Attack();
             realTime = 0f;
         }
-        if (myPlayerHealth.IsPlayerDead)
+    }
+
+    // 攻击范围内所有存活玩家
+    private bool AttackAllTargets()
+    {
+        // 清空上一次攻击记录
+        attackedPlayers.Clear();
+
+        // 清理无效碰撞体
+        targets.RemoveWhere(c => c == null || !c.enabled
+            || !c.gameObject.activeInHierarchy);
+
+        // 遍历攻击范围内的所有碰撞体
+        foreach (Collider other in targets)
         {
-            enemyIdleAnim.SetTrigger("PlayerDead");
+            // 获取玩家血量组件
+            MyPlayerHealth health =
+                other.GetComponentInParent<MyPlayerHealth>();
+
+            // 跳过无效玩家和死亡玩家
+            if (health == null || health.IsPlayerDead) continue;
+
+            // 防止同一玩家拥有多个碰撞体导致重复扣血
+            if (attackedPlayers.Add(health))
+            {
+                health.TakeDamage(damage);
+            }
         }
-    }
-    private void FixedUpdate()
-    {
-        
+
+        // 本次是否攻击了至少一名玩家
+        return attackedPlayers.Count > 0;
     }
 
-    private void Attack()
-    {
-        myPlayerHealth.TakeDamage(damage);
-    }
-
-    //玩家碰到触发器
     private void OnTriggerEnter(Collider other)
     {
-        if (other.gameObject.tag == "Player")
-        {
-            playerInRange = true;
+        if (!CanAttack()) return;
 
+        if (other.GetComponentInParent<MyPlayerHealth>() != null)
+        {
+            targets.Add(other);
         }
     }
-    //玩家离开触发器
+
     private void OnTriggerExit(Collider other)
     {
-        if (other.gameObject.tag == "Player")
-        {
-            playerInRange = false;
-        }
+        targets.Remove(other);
     }
-
 }

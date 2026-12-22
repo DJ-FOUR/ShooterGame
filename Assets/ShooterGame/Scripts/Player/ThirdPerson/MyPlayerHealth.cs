@@ -1,10 +1,11 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using Unity.Netcode;
 
-public class MyPlayerHealth : MonoBehaviour
+public class MyPlayerHealth : NetworkBehaviour
 {
     [Header("数据表：拖入 Assets/Config/Player 下的玩家配置")]
     public PlayerConfig config;
@@ -30,6 +31,12 @@ public class MyPlayerHealth : MonoBehaviour
     private Animator anim;
     private MyPlayerShooting playerShooting;
     private PlayerMovement playerMovement;
+    // 网络血量：所有客户端可读，只有服务器可写
+    private NetworkVariable<float> networkHealth = new(
+        0f,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
 
     // 供同物体上的 PlayerMovement 读取同一份配置（中心提供者）
     public PlayerConfig Config { get { return config; } }
@@ -73,46 +80,39 @@ public class MyPlayerHealth : MonoBehaviour
         if (PlayerHealthUI != null)
             PlayerHealthUI.text = Mathf.CeilToInt(playerCurrentHealth).ToString();
     }
-
-
     void Update()
     {
         // 无敌时间倒计时
         if (invincibleTimer > 0f) invincibleTimer -= Time.deltaTime;
     }
-
+    // 受伤
     public void TakeDamage(float amount)
     {
+        // 联机时只有服务器可以扣血
+        if (IsSpawned && !IsServer) return;
+
         if (IsPlayerDead) return;
-        if (invincibleTimer > 0f) return;          // 无敌中，这次伤害被忽略
+        if (invincibleTimer > 0f) return;
+        if (amount <= 0f) return;
 
-        //玩家扣血
-        playerCurrentHealth -= amount;
+        // 开始无敌计时
+        invincibleTimer = invincibleTime;
 
-        // 开始无敌计时（配置为 0 时不会触发）
-        if (invincibleTime > 0f) invincibleTimer = invincibleTime;
+        // 计算扣血后的血量，最低为0
+        float newHealth = Mathf.Max(0f, playerCurrentHealth - amount);
 
-        // 闪红屏用场景里的本地 HUD。远端副本或尚未绑定时 DamageImage 为空，
-        // 跳过闪屏即可，不能启动会访问空引用的协程。
-        if (DamageImage != null)
-            StartCoroutine(DamageColor());
-
-        if (playerCurrentHealth <= 0)
+        if (IsSpawned)
         {
-            playerCurrentHealth = 0;
-            IsPlayerDead = true;
-            Death();
+            // 联机：服务器修改网络血量
+            networkHealth.Value = newHealth;
         }
         else
         {
-            //声音
-            if (playerAudio != null) playerAudio.Play();
+            // 单机：直接处理血量变化
+            ApplyHealthChange(playerCurrentHealth, newHealth);
         }
-
-        //更新玩家血量UI
-        if (PlayerHealthUI != null) PlayerHealthUI.text = Mathf.CeilToInt(playerCurrentHealth).ToString();
-        if (Slider != null) Slider.value = playerCurrentHealth;
     }
+    // 死亡
     private void Death()
     {
         //声音
@@ -128,9 +128,6 @@ public class MyPlayerHealth : MonoBehaviour
         if (playerMovement != null) playerMovement.enabled = false;
 
     }
-    public void RestartLevel()
-    {
-    }
     IEnumerator DamageColor()
     {
         if (DamageImage == null) yield break;
@@ -145,5 +142,84 @@ public class MyPlayerHealth : MonoBehaviour
             yield return null;
         }
         if (DamageImage != null) DamageImage.color = Color.clear;   // 兜底精确归零
+    }
+    // 玩家网络对象生成时初始化处理
+    public override void OnNetworkSpawn()
+    {
+        // 服务器初始化血量
+        if (IsServer)
+        {
+            networkHealth.Value = maxHealth;
+        }
+        // 获取初始网络血量
+        playerCurrentHealth = networkHealth.Value;
+        IsPlayerDead = playerCurrentHealth <= 0f;
+        // 监听网络血量变化
+        networkHealth.OnValueChanged += OnHealthChanged;
+        UpdateHealthUI();
+    }
+
+    // 玩家网络对象移除时
+    public override void OnNetworkDespawn()
+    {
+        // 取消监听
+        networkHealth.OnValueChanged -= OnHealthChanged;
+    }
+
+    // 网络血量发生变化时自动调用
+    private void OnHealthChanged(float oldHealth, float newHealth)
+    {
+        ApplyHealthChange(oldHealth, newHealth);
+    }
+    // 统一处理单机和联机血量变化
+    private void ApplyHealthChange(float oldHealth, float newHealth)
+    {
+        // 更新本地血量
+        playerCurrentHealth = newHealth;
+
+        // 只有受到伤害时才播放受击反馈
+        if (newHealth < oldHealth)
+        {
+            // 只有单机或本地玩家闪红屏
+            if ((!IsSpawned || IsOwner) && DamageImage != null)
+            {
+                StartCoroutine(DamageColor());
+            }
+            // 判断死亡
+            if (newHealth <= 0f && !IsPlayerDead)
+            {
+                IsPlayerDead = true;
+                Death();
+            }
+            else if (newHealth > 0f && playerAudio != null)
+            {
+                playerAudio.Play();
+            }
+        }
+
+        UpdateHealthUI();
+    }
+    // 更新本地玩家血量UI
+    private void UpdateHealthUI()
+    {
+        // 远端玩家不更新本地HUD
+        if (IsSpawned && !IsOwner) return;
+
+        if (PlayerHealthUI != null)
+        {
+            PlayerHealthUI.text =
+                Mathf.CeilToInt(playerCurrentHealth).ToString();
+        }
+
+        if (Slider != null)
+        {
+            Slider.value = playerCurrentHealth;
+        }
+    }
+    // 接收死亡动画结束事件
+    public void RestartLevel()
+    {
+        // 联机模式下，由服务器统一管理游戏结算
+        // 暂时不执行任何操作
     }
 }

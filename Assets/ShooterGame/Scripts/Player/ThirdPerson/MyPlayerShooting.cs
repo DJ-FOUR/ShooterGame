@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -25,6 +25,8 @@ public class MyPlayerShooting : MonoBehaviour
     private LineRenderer gunLine;
     private ParticleSystem gunParticle;
     private PlayerMovement playerMovement;
+    // 当前角色的网络管理组件
+    private PlayerNetworkSetup networkSetup;
 
     //开枪发射射线的变量
     private Ray shootRay;           //定义射线
@@ -38,6 +40,7 @@ public class MyPlayerShooting : MonoBehaviour
         gunLine = GetComponent<LineRenderer>();
         gunParticle = GetComponent<ParticleSystem>();
         playerMovement = GetComponentInParent<PlayerMovement>();
+        networkSetup = GetComponentInParent<PlayerNetworkSetup>();
         //获取射线检测的图层
         shootMask = LayerMask.GetMask("Shootable");
 
@@ -72,12 +75,8 @@ public class MyPlayerShooting : MonoBehaviour
     {
         //重置子弹间隔的计算
         time = 0f;
-        //播放声音
-        gunAudio.Play();
-        //启用闪光和射线
-        StartCoroutine(GunFlash());
-        //播放粒子特效
-        gunParticle.Play();
+        // 射击特效与声音
+        PlayShootEffects();
 
         //脚本挂在枪口节点上，transform.position 即枪口位置
         Vector3 muzzle = transform.position;
@@ -103,9 +102,12 @@ public class MyPlayerShooting : MonoBehaviour
                 bool isCrit = UnityEngine.Random.value < critRate;
                 int finalDamage = isCrit ? Mathf.RoundToInt(damage * critMultiplier) : damage;
 
-                //伤害扣除
+                // 单机模式下的扣血
                 MyEnemyHealth enemyHealth = shootHit.collider.GetComponent<MyEnemyHealth>();
-                enemyHealth.TakeDamage(finalDamage, shootHit, isCrit);
+                if (networkSetup == null || !networkSetup.IsSpawned)
+                {
+                    enemyHealth.TakeDamage(finalDamage, shootHit, isCrit);
+                }
             }
             else
             {
@@ -121,6 +123,14 @@ public class MyPlayerShooting : MonoBehaviour
         {
             gunLine.SetPosition(1, shootRay.origin + shootRay.direction * 100);
         }
+        // 由角色拥有者向服务器发送射击信息
+        if (networkSetup != null && networkSetup.IsSpawned && networkSetup.IsOwner)
+        {
+            networkSetup.ShootServerRpc(
+                gunLine.GetPosition(0),
+                gunLine.GetPosition(1)
+            );
+        }
     }
     IEnumerator GunFlash()
     {
@@ -129,5 +139,45 @@ public class MyPlayerShooting : MonoBehaviour
         yield return new WaitForSeconds(flashDuration);
         gunLight.enabled = false;
         gunLine.enabled = false;
+    }
+    void PlayShootEffects()
+    {
+        gunAudio.Play();
+        StartCoroutine(GunFlash());
+        gunParticle.Play();
+    }
+
+    // 根据网络传来的弹道起点和终点，播放远端玩家的射击特效
+    public void PlayRemoteShootEffects(Vector3 start, Vector3 end)
+    {
+        // 设置弹道起点和终点
+        gunLine.SetPosition(0, start);
+        gunLine.SetPosition(1, end);
+
+        // 播放枪声、枪口闪光和粒子特效
+        PlayShootEffects();
+    }
+    // 由服务器检测命中并计算伤害
+    public void ApplyServerDamage(Vector3 start, Vector3 end)
+    {
+        if (networkSetup == null || !networkSetup.IsServer) return;
+
+        // 计算射击方向
+        Vector3 direction = (end - start).normalized;
+
+        // 服务器重新检测射线
+        if (Physics.Raycast(start, direction, out RaycastHit hit, 100f, shootMask))
+        {
+            if (hit.collider.TryGetComponent<MyEnemyHealth>(out var enemyHealth))
+            {
+                // 服务器计算暴击和最终伤害
+                bool isCrit = UnityEngine.Random.value < critRate;
+                int finalDamage = isCrit ? Mathf.RoundToInt(damage * critMultiplier) : damage;
+
+                // 单机模式直接扣血，联机模式交给服务器处理
+                // 联机模式由服务器执行扣血
+                enemyHealth.TakeDamage(finalDamage, hit, isCrit);
+            }
+        }
     }
 }

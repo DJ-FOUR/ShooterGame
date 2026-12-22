@@ -30,6 +30,9 @@ public class ViewModeController : MonoBehaviour
     [Tooltip("切换视角的按键（Tab 已给数据面板、Esc 已给设置面板，别撞）")]
     public KeyCode toggleKey = KeyCode.V;
 
+    // 只记录玩家手动释放鼠标的选择，打开设置面板不会改变它。
+    private bool cursorReleased;
+
     [Tooltip("过渡时长（秒）")]
     [Range(0.15f, 1.5f)]
     public float transitionDuration = 0.5f;
@@ -241,7 +244,12 @@ public class ViewModeController : MonoBehaviour
 
         if (IsTransitioning) return;
 
-        if (CurrentMode == ViewMode.FirstPerson)
+        bool isFps = CurrentMode == ViewMode.FirstPerson;
+        if (isFps && Input.GetKeyDown(KeyCode.BackQuote))
+            cursorReleased = !cursorReleased;
+
+        // 恢复锁定的这一帧也跳过鼠标位移，避免视角突然跳动。
+        if (isFps && !cursorReleased && Cursor.lockState == CursorLockMode.Locked)
         {
             float mouseX = Input.GetAxisRaw("Mouse X") * sensitivity;
             float mouseY = Input.GetAxisRaw("Mouse Y") * sensitivity;
@@ -252,8 +260,8 @@ public class ViewModeController : MonoBehaviour
         if (Input.GetKeyDown(toggleKey))
             ToggleView();
 
-        // 面板关掉后自动把光标收回第一人称
-        SetCursorLocked(CurrentMode == ViewMode.FirstPerson);
+        // 面板关闭后恢复手动选择，视角过渡期间由协程接管光标。
+        if (!IsTransitioning) SetCursorLocked(isFps && !cursorReleased);
     }
 
     private void LateUpdate()
@@ -338,6 +346,7 @@ public class ViewModeController : MonoBehaviour
     private IEnumerator TransitionToFirstPerson()
     {
         IsTransitioning = true;
+        cursorReleased = false;
         SetCursorLocked(true);
 
         // 1) 先停掉旧的相机/移动/射击，保证相机 Transform 只有一个写手

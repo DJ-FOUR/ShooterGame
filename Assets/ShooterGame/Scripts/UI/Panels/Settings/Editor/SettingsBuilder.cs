@@ -21,7 +21,7 @@ public static class SettingsBuilder
 
     private static readonly Color PanelColor = new Color(0.13f, 0.14f, 0.16f, 0.98f);
     private static readonly Color DarkColor = new Color(0.20f, 0.18f, 0.16f, 1f);
-    private static readonly Color TextColor = new Color(0.92f, 0.88f, 0.78f, 1f);
+    private static readonly Color TextColor = Color.white;
     private static readonly Color GoldColor = new Color(0.85f, 0.68f, 0.35f, 1f);
 
     [MenuItem("Tools/UI/构建设置面板")]
@@ -259,7 +259,8 @@ public static class SettingsBuilder
 
     private static Font LoadFont()
     {
-        Font f = null;
+        Font f = AssetDatabase.LoadAssetAtPath<Font>("Assets/ShooterGame/Fonts/LuckiestGuy/LuckiestGuy.ttf");
+        if (f != null) return f;
         try { f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); } catch { }
         if (f == null)
         {

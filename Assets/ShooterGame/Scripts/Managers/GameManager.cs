@@ -196,6 +196,7 @@ public class GameManager : MonoBehaviour
         if (crosshair != null) crosshair.BindPlayer(player);
         else Debug.LogWarning("[GameManager] 未找到准星", this);
 
+        WardrobeProfile.ApplyLocal(player);
         localPlayer = player;
         return true;
     }

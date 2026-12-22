@@ -79,8 +79,12 @@ public class FirstPersonShooting : MonoBehaviour
     private float propForce = 5f;
 
     private float fireTimer;
+    private float nextServerShot;
+    private ViewModeController serverView;
     private float flashTimer;
     private int shootMask;
+    private PlayerNetworkSetup networkSetup;
+    private MyPlayerShooting thirdPersonShooting;
 
     private Transform weaponRoot;
     private Vector3 weaponBaseLocalPosition;
@@ -95,6 +99,8 @@ public class FirstPersonShooting : MonoBehaviour
     private void Awake()
     {
         health = GetComponent<MyPlayerHealth>();
+        networkSetup = GetComponent<PlayerNetworkSetup>();
+        thirdPersonShooting = GetComponentInChildren<MyPlayerShooting>(true);
         ResolveWeaponConfig();
         ApplyWeaponConfig();
 
@@ -183,11 +189,54 @@ public class FirstPersonShooting : MonoBehaviour
             Fire();
     }
 
+    // 单机和服务器使用同一套武器配置结算伤害。
+    private bool DamageEnemy(RaycastHit hit, out bool isCrit)
+    {
+        isCrit = false;
+        if (!hit.collider.TryGetComponent<MyEnemyHealth>(out var enemy) ||
+            enemy.CurrentHealth() <= 0) return false;
+
+        isCrit = Random.value < critRate;
+        int amount = Mathf.RoundToInt(isCrit ? damage * critMultiplier : damage);
+        enemy.TakeDamage(amount, hit, isCrit);
+        return true;
+    }
+
+    // 服务器按射手的位置重建准星射线，不依赖房主当前的相机视角。
+    public bool TryFireOnServer(Vector3 direction, out Vector3 end, out bool hitEnemy, out bool isCrit)
+    {
+        end = default;
+        hitEnemy = isCrit = false;
+        if (networkSetup == null || !networkSetup.IsServer || health.IsPlayerDead ||
+            !(direction.sqrMagnitude > 0.99f && direction.sqrMagnitude < 1.01f)) return false;
+
+        if (serverView == null) serverView = FindObjectOfType<ViewModeController>(true);
+        if (serverView == null) return false;
+
+        // 允许少量到包抖动，同时按武器射速累计下一次开火时间。
+        float now = Time.time;
+        if (now + fireInterval * 0.25f < nextServerShot) return false;
+        nextServerShot = Mathf.Max(now, nextServerShot) + fireInterval;
+
+        direction.Normalize();
+        Vector3 eye = transform.position + Vector3.up * serverView.eyeHeight;
+        end = eye + direction * range;
+        if (Physics.Raycast(eye, direction, out RaycastHit hit, range, shootMask))
+        {
+            end = hit.point;
+            if (hit.collider.CompareTag("Enemy"))
+                hitEnemy = DamageEnemy(hit, out isCrit);
+        }
+        return true;
+    }
+
     /// <summary>核心：从屏幕中心打一条射线</summary>
     private void Fire()
     {
         fireTimer = 0f;
         if (cam == null) return;
+        bool online = networkSetup != null && networkSetup.IsSpawned;
+        if (online && !networkSetup.IsOwner) return;
 
         Vector3 screenCenter = new Vector3(Screen.width * 0.5f, Screen.height * 0.5f, 0f);
         Ray ray = cam.ScreenPointToRay(screenCenter);
@@ -202,13 +251,8 @@ public class FirstPersonShooting : MonoBehaviour
             if (hit.collider.CompareTag("Enemy"))
             {
                 // 敌人自己会在 TakeDamage 里播放受击粒子，这里不要重复生成
-                bool isCrit = Random.value < critRate;
-                int finalDamage = isCrit ? Mathf.RoundToInt(damage * critMultiplier) : Mathf.RoundToInt(damage);
-
-                MyEnemyHealth enemyHealth = hit.collider.GetComponent<MyEnemyHealth>();
-                if (enemyHealth != null)
+                if (!online && DamageEnemy(hit, out bool isCrit))
                 {
-                    enemyHealth.TakeDamage(finalDamage, hit, isCrit);
                     // 命中确认：准星反馈订阅这个事件，不参与伤害结算
                     GameEvents.RaiseHitConfirmed(isCrit);
                 }
@@ -229,6 +273,9 @@ public class FirstPersonShooting : MonoBehaviour
         if (muzzleFlash != null) muzzleFlash.Play();
 
         ShowMuzzleEffects(hitPoint);
+
+        // 联机只上报准星方向，命中结果由服务器返回。
+        if (online) networkSetup.FirstPersonShotServerRpc(ray.direction);
     }
 
     /// <summary>视角上抬 + 枪身回弹</summary>
@@ -311,6 +358,8 @@ public class FirstPersonShooting : MonoBehaviour
 
     private bool IsBlocked()
     {
+        // 鼠标用于操作界面时，左键不触发第一人称射击。
+        if (Cursor.lockState != CursorLockMode.Locked) return true;
         if (health != null && health.IsPlayerDead) return true;
         if (GameRoot.IsModalPanelOpen) return true;
         return false;
@@ -320,8 +369,7 @@ public class FirstPersonShooting : MonoBehaviour
     {
         if (weapon != null) return;
 
-        MyPlayerShooting legacy = GetComponentInChildren<MyPlayerShooting>(true);
-        if (legacy != null) weapon = legacy.Weapon;
+        if (thirdPersonShooting != null) weapon = thirdPersonShooting.Weapon;
     }
 
     private void ApplyWeaponConfig()

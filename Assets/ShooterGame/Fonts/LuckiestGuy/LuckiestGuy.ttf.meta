@@ -1,14 +1,22 @@
 fileFormatVersion: 2
 guid: 46238fb1ad7a7a84ba8954c1c860994c
 TrueTypeFontImporter:
-  serializedVersion: 2
+  externalObjects: {}
+  serializedVersion: 4
   fontSize: 16
   forceTextureCase: -2
   characterSpacing: 1
   characterPadding: 0
   includeFontData: 1
-  use2xBehaviour: 0
-  fontNames: []
+  fontNames:
+  - Luckiest Guy
+  - Shooter UI Display
+  - ToyRoom Wardrobe
+  - Noto Sans SC
+  fallbackFontReferences:
+  - {fileID: 12800000, guid: 54b3a54ad12142039c17c356698d1902, type: 3}
+  - {fileID: 12800000, guid: 9d4dd577ab823b24c9787ad6533ed0b8, type: 3}
+  - {fileID: 12800000, guid: e5b81bf9a50032d43970d3fdacff747b, type: 3}
   customCharacters: 
   fontRenderingMode: 0
   userData: 

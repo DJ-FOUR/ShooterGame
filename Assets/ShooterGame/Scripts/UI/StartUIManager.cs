@@ -9,12 +9,19 @@ public class StartUIManager : MonoBehaviour
 
     private void Start()
     {
+        var canvas = GameObject.Find("Canvas")?.GetComponent<Canvas>();
+        if (canvas == null) return;
+        var badge = Instantiate(Resources.Load<GameObject>("Panel/WardrobeBadge"), canvas.transform).GetComponent<Button>();
+        badge.onClick.AddListener(() =>
+        {
+            if (!switching && !GameRoot.IsAnyPanelOpen)
+                GameRoot.Panels.Push(new WardrobePanel(canvas));
+        });
+
         if (!GameRoot.ShowDisconnectNotice) return;
         GameRoot.ClearDisconnectNotice();
 
         // 使用主菜单已有的中文字体，提示不拦截按钮点击。
-        var canvas = GameObject.Find("Canvas")?.GetComponent<Canvas>();
-        if (canvas == null) return;
         var template = canvas.GetComponentInChildren<Text>(true);
         var banner = new GameObject("DisconnectNotice", typeof(RectTransform), typeof(Image));
         var rect = (RectTransform)banner.transform;

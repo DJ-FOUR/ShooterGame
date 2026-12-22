@@ -4892,8 +4892,11 @@ GameObject:
   - component: {fileID: 13598538}
   - component: {fileID: 13611432}
   - component: {fileID: 7158296936293939701}
+  - component: {fileID: -6579866206165462323}
   - component: {fileID: 8939592405642532025}
   - component: {fileID: 1114781040631521247}
+  - component: {fileID: -3736435013771209315}
+  - component: {fileID: 1383782477528050107}
   m_Layer: 6
   m_Name: Hellephant
   m_TagString: Enemy
@@ -5141,10 +5144,32 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b1addcbd7dd22a7459d1f3fde897a6fb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  searchInterval: 0.5
   KnockbackSpeed: 6
   KnockbackDuration: 0.15
   SlowFactor: 0.4
   SlowDuration: 0.5
+--- !u!114 &-6579866206165462323
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 104722}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  GlobalObjectIdHash: 1140181840
+  InScenePlacedSourceGlobalObjectIdHash: 0
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
 --- !u!114 &8939592405642532025
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5172,6 +5197,51 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fd99a2341c2e6cb4696b21e772dd01c1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &-3736435013771209315
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 104722}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8d0727d5ae3244e3b569694d3912374, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  TransitionStateInfoList: []
+  m_Animator: {fileID: 9593848}
+--- !u!114 &1383782477528050107
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 104722}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e96cb6065543e43c4a752faaa1468eb1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  UseUnreliableDeltas: 0
+  SyncPositionX: 1
+  SyncPositionY: 1
+  SyncPositionZ: 1
+  SyncRotAngleX: 1
+  SyncRotAngleY: 1
+  SyncRotAngleZ: 1
+  SyncScaleX: 1
+  SyncScaleY: 1
+  SyncScaleZ: 1
+  PositionThreshold: 0.001
+  RotAngleThreshold: 0.01
+  ScaleThreshold: 0.01
+  UseQuaternionSynchronization: 0
+  UseQuaternionCompression: 0
+  UseHalfFloatPrecision: 0
+  InLocalSpace: 0
+  Interpolate: 1
+  SlerpPosition: 0
 --- !u!1 &109428
 GameObject:
   m_ObjectHideFlags: 0

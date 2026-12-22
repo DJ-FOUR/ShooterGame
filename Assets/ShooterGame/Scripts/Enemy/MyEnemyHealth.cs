@@ -1,10 +1,11 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using Unity.VisualScripting;
 using UnityEngine;
+using Unity.Netcode;
 
-public class MyEnemyHealth : MonoBehaviour
+public class MyEnemyHealth : NetworkBehaviour
 {
     public EnemyConfig config;
 
@@ -20,7 +21,14 @@ public class MyEnemyHealth : MonoBehaviour
     private bool IsSinking = false;
     private int startingHealth;      // 运行时血量，初值来自 config
 
-    //受击闪烁
+    // 网络血量：所有客户端可读，只有服务器可写
+    private NetworkVariable<int> networkHealth = new NetworkVariable<int>(
+        0,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server
+    );
+
+    // 受击闪烁
     private SkinnedMeshRenderer body;
     private Color originalEmission;
     private float flashTimer = 0.1f;
@@ -49,7 +57,14 @@ public class MyEnemyHealth : MonoBehaviour
             Debug.LogWarning("[MyEnemyHealth] 没有配置 EnemyConfig，使用默认血量 100：" + name);
         }
     }
-
+    // 当前网络对象生成时，由服务器初始化网络血量
+    public override void OnNetworkSpawn()
+    {
+        if (IsServer)
+        {
+            networkHealth.Value = startingHealth;
+        }
+    }
     // Update is called once per frame
     void Update()
     {
@@ -58,35 +73,56 @@ public class MyEnemyHealth : MonoBehaviour
             transform.Translate(-transform.up * Time.deltaTime);
         }
     }
-    //受伤
+    // 受伤
     public void TakeDamage(int amount, RaycastHit hit, bool isCrit = false)
     {
-        if (IsDead == false)
+        if (IsDead) return;
+        // IsSpawned判断当前对象是否执行过网络生成
+        // 联机模式下，普通客户端不能直接扣血
+        if (IsSpawned && !IsServer) return;
+
+        // 联机模式扣除网络血量，单机模式扣除本地血量
+        if (IsSpawned)
         {
-            //血量扣除
-            startingHealth -= amount;
-
-            //伤害跳字：用命中点再抬高一点，避免压在模型表面
-            GameEvents.RaiseDamageDealt(hit.point + Vector3.up * 0.6f, amount, isCrit);
-
-            if (startingHealth <= 0)
-            {
-                startingHealth = 0;
-                IsDead = true;
-                Death();
-            }
-            //播放受击音效
-            enemyAudioSource.Play();
-            //播放粒子特效
-            enemyParticles.transform.position = hit.point;
-            enemyParticles.Play();
-            //受击闪烁0.1秒
-            StartCoroutine(HitFlash());
-            //受击减速
-            deathMovement.Slow();
+            networkHealth.Value = Mathf.Max(0, networkHealth.Value - amount);
         }
-
+        else
+        {
+            startingHealth = Mathf.Max(0, startingHealth - amount);
+        }
+        // 播放受击特效
+        PlayHitEffects(hit.point, amount, isCrit);
+        // 通知其他客户端播放受击特效
+        if (IsSpawned && IsServer)
+        {
+            PlayHitEffectsClientRpc(hit.point, amount, isCrit);
+        }
+        // 判断死亡
+        if (CurrentHealth() <= 0)
+        {
+            IsDead = true;
+            Death();
+        }
+        // 受击减速
+        deathMovement.Slow();
     }
+    // 播放敌人的受击特效
+    private void PlayHitEffects(Vector3 hitPoint, int amount, bool isCrit)
+    {
+        // 伤害跳字
+        GameEvents.RaiseDamageDealt(hitPoint + Vector3.up * 0.6f, amount, isCrit);
+
+        // 播放受击音效
+        enemyAudioSource.Play();
+
+        // 播放粒子特效
+        enemyParticles.transform.position = hitPoint;
+        enemyParticles.Play();
+
+        // 受击闪烁
+        StartCoroutine(HitFlash());
+    }
+    // 敌人死亡
     private void Death()
     {
         //取消敌人寻路
@@ -107,6 +143,8 @@ public class MyEnemyHealth : MonoBehaviour
         deathParticle.Play();
         //得分来自数据表
         MyPlayerScores.Scores += (config != null ? config.score : 10);
+        // 通知其他客户端播放死亡粒子特效
+        if (IsSpawned && IsServer) PlayDeathEffectsClientRpc();
     }
     IEnumerator HitFlash()
     {
@@ -114,14 +152,70 @@ public class MyEnemyHealth : MonoBehaviour
         yield return new WaitForSeconds(flashTimer);
         body.material.SetColor("_EmissionColor", originalEmission);
     }
+    // 根据当前模式返回对应的血量
     public int CurrentHealth()
     {
-        return startingHealth;
+        return IsSpawned ? networkHealth.Value : startingHealth;
     }
-    
+    // 敌人死后下沉并销魂
     public void StartSinking()
     {
+        // 联机时只有服务器控制下沉
+        if (IsSpawned && !IsServer) return;
+
         IsSinking = true;
-        Destroy(gameObject, 1f);
+
+        if (IsSpawned)
+        {
+            StartCoroutine(DespawnAfterDelay());
+        }
+        else
+        {
+            // 单机模式
+            Destroy(gameObject, 1f);
+        }
+    }
+    // 服务器通知所有客户端移除敌人
+    private IEnumerator DespawnAfterDelay()
+    {
+        yield return new WaitForSeconds(1f);
+
+        if (IsSpawned && IsServer)
+        {
+            // 服务器统一消除网络对象
+            NetworkObject.Despawn();
+        }
+    }
+    // 服务器通知客户端播放敌人死亡特效
+    [ClientRpc]
+    private void PlayDeathEffectsClientRpc()
+    {
+        // Host 已经执行过，避免重复播放
+        if (IsServer) return;
+        // 标记敌人死亡
+        IsDead = true;
+        // 禁用敌人碰撞
+        enemyColider.enabled = false;
+        gameObject.layer = 0;
+
+        // 禁用刚体物理模拟
+        GetComponent<Rigidbody>().isKinematic = true;
+
+        // 播放死亡音效
+        enemyAudioSource.clip = DeathClip;
+        enemyAudioSource.Play();
+
+        // 播放死亡粒子特效
+        deathParticle.Play();
+    }
+    // 服务器通知所有客户端播放敌人受击特效
+    [ClientRpc]
+    private void PlayHitEffectsClientRpc(Vector3 hitPoint, int amount, bool isCrit)
+    {
+        // Host 已经播放过，避免重复播放
+        if (IsServer) return;
+
+        // 播放受击特效
+        PlayHitEffects(hitPoint, amount, isCrit);
     }
 }

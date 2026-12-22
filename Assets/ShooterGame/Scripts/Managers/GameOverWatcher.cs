@@ -34,33 +34,31 @@ public class GameOverWatcher : MonoBehaviour
     private float clearDuration;  // 「波次已完 + 场上无敌人」已持续的时长
     private int aliveEnemies;     // 缓存的敌人数量
     private bool finished;        // 是否已经判定过，防止重复触发
+    private bool isOnline;        // 是否处于联机模式
+
 
     private void Start()
     {
-        // 联机胜负必须由服务器统一判定，不能只拿场景里第一个 MyPlayerHealth。
-        // 阶段 2 暂不做联机结算；阶段 4 会用 NetworkVariable / ClientRpc 重写并恢复。
         NetworkManager networkManager = NetworkManager.Singleton;
-        if (networkManager != null && networkManager.IsListening)
+        isOnline = networkManager != null && networkManager.IsListening;
+
+        // 联机时只有服务器负责判定胜负
+        if (isOnline && !networkManager.IsServer)
         {
-            Debug.Log("[结算] 联机结算将在阶段 4 由服务器统一判定，本阶段停用本地 GameOverWatcher。");
             enabled = false;
             return;
         }
-
-        // 下面仍是单机兼容路径：单机场景只有一个玩家
-        player = FindObjectOfType<MyPlayerHealth>();
+        // 单机模式获取本地玩家
+        if (!isOnline)
+        {
+            player = FindObjectOfType<MyPlayerHealth>();
+        }
         waveManager = FindObjectOfType<MyWaveManager>();
-
-        if (player == null)
-            Debug.LogWarning("[结算] 场景里没有 MyPlayerHealth，失败判定不会生效");
-
-        if (waveManager == null)
-            Debug.LogWarning("[结算] 场景里没有 MyWaveManager，会退化成「场上无敌人即胜利」");
     }
 
     private void Update()
     {
-        if (finished || MatchLoading.IsLoading) return;
+        if (AreAllPlayersDead()) return;
         if (SceneManager.GetActiveScene().name != "MainScene") return;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -119,7 +117,21 @@ public class GameOverWatcher : MonoBehaviour
 
     private void Finish(bool victory)
     {
+        if (finished) return;
+
         finished = true;
+
+        if (isOnline)
+        {
+            Debug.Log(victory
+                ? "[联机结算] 游戏胜利"
+                : "[联机结算] 所有玩家死亡，游戏失败");
+
+            // 下一步在这里通知所有客户端
+            return;
+        }
+
+        // 单机保留原有结算逻辑
         StartCoroutine(ShowPanelAfterDelay(victory));
     }
 
@@ -137,5 +149,45 @@ public class GameOverWatcher : MonoBehaviour
         }
 
         GameRoot.Panels.Push(new GameOverPanel(victory));
+    }
+    // 判断所有玩家是否死亡
+    private bool AreAllPlayersDead()
+    {
+        // 单机模式
+        if (!isOnline)
+        {
+            return player != null && player.IsPlayerDead;
+        }
+
+        // 联机模式
+        NetworkManager networkManager = NetworkManager.Singleton;
+
+        if (networkManager == null || !networkManager.IsServer)
+            return false;
+
+        int playerCount = 0;
+
+        foreach (var client in networkManager.ConnectedClientsList)
+        {
+            NetworkObject playerObject = client.PlayerObject;
+
+            // 玩家尚未生成，暂不判定失败
+            if (playerObject == null || !playerObject.IsSpawned)
+                return false;
+
+            MyPlayerHealth health =
+                playerObject.GetComponent<MyPlayerHealth>();
+
+            if (health == null) return false;
+
+            playerCount++;
+
+            // 只要还有一个玩家存活，游戏就继续
+            if (!health.IsPlayerDead)
+                return false;
+        }
+
+        // 防止没有玩家时误判失败
+        return playerCount > 0;
     }
 }

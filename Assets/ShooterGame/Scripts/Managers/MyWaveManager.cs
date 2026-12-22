@@ -1,5 +1,6 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
+using Unity.Netcode;
 
 /// <summary>
 /// 波次刷怪器：按 WaveConfig 里的波次表，在多个刷怪点轮流生成敌人。
@@ -36,6 +37,12 @@ public class MyWaveManager : MonoBehaviour
 
     void Update()
     {
+        // 联机模式下，只有服务器负责刷怪
+        if (NetworkManager.Singleton != null &&
+            NetworkManager.Singleton.IsListening &&
+            !NetworkManager.Singleton.IsServer)
+            return;
+
         if (GameRoot.IsLeaving || MatchLoading.IsLoading) return;
         //当前波次刷完
         if (finished) return;       
@@ -118,6 +125,18 @@ public class MyWaveManager : MonoBehaviour
             }
         }
 
-        Instantiate(cfg.prefab, pos, rot);
+        // 在本地生成敌人
+        GameObject enemy = Instantiate(cfg.prefab, pos, rot);
+
+        // 联机模式下，服务器通知客户端生成敌人
+        if (NetworkManager.Singleton != null &&
+            NetworkManager.Singleton.IsListening &&
+            NetworkManager.Singleton.IsServer)
+        {
+            if (enemy.TryGetComponent<NetworkObject>(out var netObj))
+            {
+                netObj.Spawn();     // 执行网络生成
+            }
+        }
     }
 }
