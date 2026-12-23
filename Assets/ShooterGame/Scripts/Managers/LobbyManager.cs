@@ -45,7 +45,8 @@ public class LobbyManager : MonoBehaviour
         }
     }
 
-    private readonly LobbySpawns spawns = new LobbySpawns();
+    private LobbySpawns spawns = new LobbySpawns();
+    public bool IsStarting => spawns.Loading;
 
     private void Start()
     {
@@ -131,6 +132,7 @@ public class LobbyManager : MonoBehaviour
         // StartHost() 会把本机同时启动为“服务器 + 本地客户端”
         // 返回 false 说明启动失败，比如 7777 端口已经被占用
         networkManager.NetworkConfig.ConnectionApproval = true;
+        spawns = new LobbySpawns();
         networkManager.ConnectionApprovalCallback = spawns.Approve;
         if (!networkManager.StartHost())
         {
@@ -202,17 +204,17 @@ public class LobbyManager : MonoBehaviour
         // 客户端调用这个 public 方法也不会自己加载场景。
         if (GameRoot.IsLeaving || networkManager == null || !networkManager.IsHost)
             return;
-        if (spawns.Loading) return;
+        if (IsStarting) return;
         var result = networkManager.SceneManager.LoadScene(MatchLoading.SceneName, LoadSceneMode.Single);
         spawns.Loading = result == SceneEventProgressStatus.Started;
         if (!spawns.Loading) Debug.LogError($"[Lobby] 无法进入加载场景：{result}");
     }
     /// <summary>
-    /// 退出房间并返回主菜单
+    /// 结束本次连接，返回大厅的创建和加入选项。
     /// </summary>
     public void OnLeaveRoomClick()
     {
-        GameRoot.BackToMenu(this);
+        if (!IsStarting) GameRoot.LeaveRoom(this);
     }
 
     public void OnBackToMenu()

@@ -1,4 +1,4 @@
-﻿using Unity.Netcode;
+using Unity.Netcode;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -12,9 +12,14 @@ public class PlayerNetworkSetup : NetworkBehaviour
     private FirstPersonMovement firstPersonMovement;
     private FirstPersonShooting firstPersonShooting;
     private MyPlayerScores scores;
+    public MyPlayerScores ScoreKeeper => scores;
     private Animator animator;
     private MyPlayerHealth health;
     private int aimLayer;
+
+    // 玩家本人写入睡衣颜色，所有客户端都能读取。透明值表示未设置。
+    private readonly NetworkVariable<Color32> outfit = new(
+        default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
     // 以半度为单位。俯视与 FPS 平视分开表示，避免俯视时启用叠加层。
     private const short NoAim = short.MinValue;
@@ -25,6 +30,7 @@ public class PlayerNetworkSetup : NetworkBehaviour
     private float displayedPitch;
     private Vector3? pendingFpsHit;
     private short shotPitch;
+
     // 当前玩家是否已被允许使用本地玩法
     public bool IsLocalGameplayEnabled { get; private set; } = true;
 
@@ -110,7 +116,18 @@ public class PlayerNetworkSetup : NetworkBehaviour
         base.OnNetworkSpawn();
         ReadyOnServer = false;
         nextAimSend = 0f;
-        if (IsOwner) aim.Value = NoAim;
+        // 新加入的客户端直接读取已有颜色，后续换装通过回调刷新。
+        outfit.OnValueChanged += OnOutfitChanged;
+        if (IsOwner)
+        {
+            aim.Value = NoAim;
+            WardrobeProfile.OutfitSaved += PublishOutfit;
+            PublishOutfit();
+        }
+        else
+        {
+            WardrobeProfile.ApplyOutfit(gameObject, outfit.Value);
+        }
 
         Debug.Log(
             $"[PlayerNetworkSetup] 玩家生成：OwnerClientId={OwnerClientId}, " +
@@ -123,10 +140,22 @@ public class PlayerNetworkSetup : NetworkBehaviour
     //玩家从网络会话中被移除了
     public override void OnNetworkDespawn()
     {
+        WardrobeProfile.OutfitSaved -= PublishOutfit;
+        outfit.OnValueChanged -= OnOutfitChanged;
         pendingFpsHit = null;
         if (!IsOwner) ResetAim();
         SetLocalGameplayEnabled(false);
         base.OnNetworkDespawn();
+    }
+
+    private void PublishOutfit()
+    {
+        if (IsSpawned && IsOwner) outfit.Value = WardrobeProfile.SavedColor;
+    }
+
+    private void OnOutfitChanged(Color32 previous, Color32 current)
+    {
+        WardrobeProfile.ApplyOutfit(gameObject, current);
     }
 
     /// <summary>
@@ -144,7 +173,7 @@ public class PlayerNetworkSetup : NetworkBehaviour
             if (thirdPersonShooting != null) thirdPersonShooting.enabled = false;
             if (firstPersonMovement != null) firstPersonMovement.enabled = false;
             if (firstPersonShooting != null) firstPersonShooting.enabled = false;
-            if (scores != null) scores.enabled = false;
+            // 计分组件保持启用，服务器也要为远端玩家记分。HUD 只绑定本地玩家。
             return;
         }
 
@@ -152,7 +181,6 @@ public class PlayerNetworkSetup : NetworkBehaviour
         // 只恢复“默认俯视玩法”的移动、射击和计分。
         if (thirdPersonMovement != null) thirdPersonMovement.enabled = true;
         if (thirdPersonShooting != null) thirdPersonShooting.enabled = true;
-        if (scores != null) scores.enabled = true;
 
         // 第一人称组件不在这里打开。
         // 它们由 ViewModeController 在按 V 切换视角时负责开启；

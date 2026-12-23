@@ -20,16 +20,28 @@ public sealed class LobbyView : MonoBehaviour
     [SerializeField] private Text detail;
     [SerializeField] private Text playerName;
     [SerializeField] private Renderer pajamas;
+    [SerializeField] private LobbyManager lobby;
+    [SerializeField] private GameObject previewRoom;
+    [SerializeField] private GameObject localPlayer;
+    [SerializeField] private Text leaveLabel;
+    private Button wardrobe;
+    private WardrobeView wardrobeView;
 
-    private enum Page { Menu, Join, Connecting, Host, Guest }
+    private enum Page { Menu, Join, Connecting, Host, Guest, Leaving, Starting }
     private Page current;
-    private int playerCount = -1;
+    private LobbyRoster roster;
+    private bool rosterDirty;
+    private RectTransform leaveRect;
+    private Vector2 defaultLeavePosition;
 
     private void Awake()
     {
-        playerName.text = WardrobeProfile.DisplayId;
-        if (ColorUtility.TryParseHtmlString("#" + WardrobeProfile.Outfit, out Color color))
-            WardrobeProfile.Tint(pajamas, color);
+        RefreshProfile();
+        roster = new LobbyRoster(roomPanel.transform, playerName);
+        leaveRect = (RectTransform)lobby.leaveRoomButton.transform;
+        defaultLeavePosition = leaveRect.anchoredPosition;
+        wardrobe = Instantiate(Resources.Load<GameObject>("Panel/WardrobeBadge"), transform).GetComponent<Button>();
+        wardrobe.onClick.AddListener(OpenWardrobe);
 
         openJoin.onClick.AddListener(() =>
         {
@@ -45,6 +57,61 @@ public sealed class LobbyView : MonoBehaviour
         Show(Page.Menu);
     }
 
+    private void OnEnable()
+    {
+        PlayerNameplate.RosterChanged += MarkRosterDirty;
+        rosterDirty = true;
+    }
+
+    private void OnDisable()
+    {
+        PlayerNameplate.RosterChanged -= MarkRosterDirty;
+    }
+
+    // 等 NGO 完成当次生成或移除，下一次 Update 统一刷新。
+    private void MarkRosterDirty() => rosterDirty = true;
+
+    private void RefreshProfile()
+    {
+        playerName.text = WardrobeProfile.DisplayId;
+        if (ColorUtility.TryParseHtmlString("#" + WardrobeProfile.Outfit, out Color color))
+            WardrobeProfile.Tint(pajamas, color);
+    }
+
+    private void OpenWardrobe()
+    {
+        if (wardrobeView || GameRoot.IsAnyPanelOpen || GameRoot.IsLeaving || lobby.IsStarting) return;
+        if (GameRoot.Instance)
+        {
+            GameRoot.Panels.Push(new WardrobePanel(GetComponent<Canvas>()));
+            wardrobeView = GameRoot.Panels.Top?.Root.GetComponent<WardrobeView>();
+        }
+        else
+        {
+            // 从编辑器直接运行大厅时，换装页挂在本地画布。
+            wardrobeView = Instantiate(Resources.Load<GameObject>("Panel/Wardrobe"), transform).GetComponent<WardrobeView>();
+            choices.transform.parent.gameObject.SetActive(false);
+        }
+        if (!wardrobeView) return;
+        // 两处共用预览贴图和拍摄位置，同时渲染会叠出两个角色。
+        previewRoom.SetActive(false);
+        localPlayer.SetActive(false);
+        wardrobe.gameObject.SetActive(false);
+        wardrobeView.Closed += RestorePreview;
+    }
+
+    private void RestorePreview()
+    {
+        if (!this || !isActiveAndEnabled) return;
+        wardrobeView = null;
+        RefreshProfile();
+        previewRoom.SetActive(true);
+        localPlayer.SetActive(true);
+        wardrobe.gameObject.SetActive(true);
+        choices.transform.parent.gameObject.SetActive(true);
+        EventSystem.current?.SetSelectedGameObject(wardrobe.gameObject);
+    }
+
     private void UpdateAddress(string value)
     {
         bool valid = IPAddress.TryParse(value.Trim(), out _);
@@ -54,18 +121,27 @@ public sealed class LobbyView : MonoBehaviour
 
     private void Update()
     {
+        if (!GameRoot.Instance && wardrobeView && Input.GetKeyDown(KeyCode.Escape))
+            Destroy(wardrobeView.gameObject);
+
         var network = NetworkManager.Singleton;
-        if (network == null || GameRoot.IsLeaving) return;
+        if (network == null) return;
+        if (GameRoot.IsLeaving || lobby.IsStarting)
+        {
+            Page busy = lobby.IsStarting ? Page.Starting : Page.Leaving;
+            if (current != busy && current != Page.Menu) Show(busy);
+            return;
+        }
 
         if (network.IsListening)
         {
             Page next = network.IsHost ? Page.Host :
                 network.IsConnectedClient ? Page.Guest : Page.Connecting;
             if (current != next) Show(next);
-            if (current == Page.Host && playerCount != network.ConnectedClientsIds.Count)
+            if (rosterDirty && (current == Page.Host || current == Page.Guest))
             {
-                playerCount = network.ConnectedClientsIds.Count;
-                detail.text = $"房间人数   {playerCount}";
+                rosterDirty = false;
+                RefreshRoom(network);
             }
         }
         else if (current == Page.Connecting)
@@ -73,10 +149,25 @@ public sealed class LobbyView : MonoBehaviour
             Show(Page.Join);
             addressLabel.text = "连接失败，请检查房主 IP";
         }
-        else if (current == Page.Host || current == Page.Guest)
+        else if (current == Page.Host || current == Page.Guest || current == Page.Leaving)
         {
             Show(Page.Menu);
         }
+    }
+
+    private void RefreshRoom(NetworkManager network)
+    {
+        int count = roster.Refresh(network);
+        string countText = count == 0 ? "正在同步成员" : $"房间人数   {count}";
+        if (roster.CanScroll) countText += "    滚动查看";
+        detail.text = current == Page.Host ? countText : $"{countText}    等待房主开始游戏";
+
+        // 名单居中，上方标题与下方按钮随可见行数向两侧展开。
+        float halfHeight = roster.HalfHeight;
+        status.rectTransform.anchoredPosition = new Vector2(0, 121 + halfHeight);
+        detail.rectTransform.anchoredPosition = new Vector2(0, 53 + halfHeight);
+        ((RectTransform)startGame.transform).anchoredPosition = new Vector2(0, -53 - halfHeight);
+        leaveRect.anchoredPosition = new Vector2(0, (current == Page.Host ? -168 : -53) - halfHeight);
     }
 
     private void Show(Page page)
@@ -84,9 +175,18 @@ public sealed class LobbyView : MonoBehaviour
         current = page;
         choices.SetActive(page == Page.Menu);
         joinPanel.SetActive(page == Page.Join);
-        roomPanel.SetActive(page == Page.Host || page == Page.Guest || page == Page.Connecting);
+        roomPanel.SetActive(page != Page.Menu && page != Page.Join);
         startGame.gameObject.SetActive(page == Page.Host);
-        playerCount = -1;
+        bool busy = page == Page.Leaving || page == Page.Starting;
+        wardrobe.interactable = !busy && page != Page.Connecting;
+        lobby.leaveRoomButton.gameObject.SetActive(!busy);
+        leaveLabel.text = page == Page.Connecting ? "取消连接" : page == Page.Host ? "解散房间" : "离开房间";
+        bool inRoom = page == Page.Host || page == Page.Guest;
+        roster.SetVisible(inRoom);
+        rosterDirty = inRoom;
+        status.rectTransform.anchoredPosition = new Vector2(0, 179);
+        detail.rectTransform.anchoredPosition = new Vector2(0, 89);
+        leaveRect.anchoredPosition = defaultLeavePosition;
         switch (page)
         {
             case Page.Join:
@@ -97,11 +197,15 @@ public sealed class LobbyView : MonoBehaviour
                 break;
             case Page.Guest:
                 status.text = "已加入房间";
-                detail.text = "等待房主开始游戏";
                 break;
             case Page.Connecting:
                 status.text = "正在连接";
                 detail.text = address.text.Trim();
+                break;
+            case Page.Leaving:
+            case Page.Starting:
+                status.text = page == Page.Leaving ? "正在离开房间" : "正在进入游戏";
+                detail.text = "";
                 break;
         }
     }

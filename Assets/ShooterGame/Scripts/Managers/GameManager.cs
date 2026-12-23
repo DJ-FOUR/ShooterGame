@@ -57,6 +57,8 @@ public class GameManager : MonoBehaviour
 
         var player = Instantiate(playerPrefab, position, Origin.rotation);
         player.name = "Player";
+        // 单机没有网络生成回调，直接应用本地存档。
+        WardrobeProfile.ApplyOutfit(player, WardrobeProfile.SavedColor);
         if (!TryBindLocalPlayer(player))
         {
             player.SetActive(false);
@@ -189,14 +191,14 @@ public class GameManager : MonoBehaviour
 
         health.BindUI(playerHealthText, damageImage, playerHealthSlider);
         var scores = player.GetComponent<MyPlayerScores>();
-        if (scores != null && scoresText != null) scores.ScoresText = scoresText;
+        if (scores != null && scoresText != null) scores.BindUI(scoresText);
         else Debug.LogWarning("[GameManager] 缺少分数组件或文本", this);
 
         var crosshair = FindObjectOfType<CrosshairView>();
         if (crosshair != null) crosshair.BindPlayer(player);
         else Debug.LogWarning("[GameManager] 未找到准星", this);
 
-        WardrobeProfile.ApplyLocal(player);
+        if (player.TryGetComponent(out PlayerNameplate nameplate)) nameplate.BindLocal(view);
         localPlayer = player;
         return true;
     }

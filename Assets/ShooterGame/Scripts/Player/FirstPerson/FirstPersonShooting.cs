@@ -198,7 +198,7 @@ public class FirstPersonShooting : MonoBehaviour
 
         isCrit = Random.value < critRate;
         int amount = Mathf.RoundToInt(isCrit ? damage * critMultiplier : damage);
-        enemy.TakeDamage(amount, hit, isCrit);
+        enemy.TakeDamage(amount, hit, isCrit, networkSetup != null ? networkSetup.ScoreKeeper : null);
         return true;
     }
 

@@ -14,6 +14,7 @@ public sealed class WardrobeView : MonoBehaviour
     [SerializeField] private RectTransform card;
 
     private int colorIndex;
+    public event System.Action Closed;
 
     private void Awake()
     {
@@ -75,6 +76,12 @@ public sealed class WardrobeView : MonoBehaviour
 
     private void Close()
     {
-        if (GameRoot.Panels.Top?.Root == gameObject) GameRoot.Panels.Pop();
+        if (!GameRoot.Instance) Destroy(gameObject); // 直接运行大厅场景时没有全局面板栈。
+        else if (GameRoot.Panels.Top?.Root == gameObject) GameRoot.Panels.Pop();
+    }
+
+    private void OnDisable()
+    {
+        Closed?.Invoke();
     }
 }

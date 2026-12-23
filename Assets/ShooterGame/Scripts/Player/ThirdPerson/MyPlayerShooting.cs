@@ -176,7 +176,7 @@ public class MyPlayerShooting : MonoBehaviour
 
                 // 单机模式直接扣血，联机模式交给服务器处理
                 // 联机模式由服务器执行扣血
-                enemyHealth.TakeDamage(finalDamage, hit, isCrit);
+                enemyHealth.TakeDamage(finalDamage, hit, isCrit, networkSetup.ScoreKeeper);
             }
         }
     }

@@ -1,11 +1,12 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 using Unity.Netcode;
+using Unity.Netcode;
 
 /// <summary>
 /// 波次刷怪器：按 WaveConfig 里的波次表，在多个刷怪点轮流生成敌人。
 /// </summary>
-public class MyWaveManager : MonoBehaviour
+public class MyWaveManager : NetworkBehaviour
 {
     [Header("波次配置表")]
     public WaveConfig waveConfig;   //波次配置
@@ -76,8 +77,17 @@ public class MyWaveManager : MonoBehaviour
 
         WaveEntry wave = waveConfig.waves[waveIndex];
 
-        // 启动波次开始的事件
-        GameEvents.RaiseWaveStarted(waveIndex + 1, wave.waveName);
+        if (IsSpawned)
+        {
+            // 联机：服务器通知所有客户端
+            if (IsServer)
+                WaveStartedClientRpc(waveIndex + 1, wave.waveName);
+        }
+        else
+        {
+            // 单机：直接触发本地事件
+            GameEvents.RaiseWaveStarted(waveIndex + 1, wave.waveName);
+        }
     }
 
     /// <summary>
@@ -138,5 +148,11 @@ public class MyWaveManager : MonoBehaviour
                 netObj.Spawn();     // 执行网络生成
             }
         }
+    }
+    // 通知客户端显示波次UI
+    [ClientRpc]
+    private void WaveStartedClientRpc(int waveNumber, string waveName)
+    {
+        GameEvents.RaiseWaveStarted(waveNumber, waveName);
     }
 }

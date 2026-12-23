@@ -128,6 +128,16 @@ public class GameRoot : MonoBehaviour
     /// <summary>大厅、对局和被动断线共用的退出入口。</summary>
     public static void BackToMenu(MonoBehaviour fallback = null)
     {
+        ExitSession(fallback, stayInLobby: false);
+    }
+
+    public static void LeaveRoom(LobbyManager lobby)
+    {
+        ExitSession(lobby, stayInLobby: true);
+    }
+
+    private static void ExitSession(MonoBehaviour fallback, bool stayInLobby)
+    {
         if (IsLeaving) return;
 
         exitRunner = Instance != null ? Instance : fallback;
@@ -136,10 +146,10 @@ public class GameRoot : MonoBehaviour
             Debug.LogError("[GameRoot] 缺少执行退出流程的对象");
             return;
         }
-        exitRunner.StartCoroutine(BackToMenuRoutine());
+        exitRunner.StartCoroutine(ExitSessionRoutine(stayInLobby));
     }
 
-    private static IEnumerator BackToMenuRoutine()
+    private static IEnumerator ExitSessionRoutine(bool stayInLobby)
     {
         try
         {
@@ -165,6 +175,14 @@ public class GameRoot : MonoBehaviour
                     yield return null;
                 }
 
+                // 正常离房只结束本局，保留大厅、输入的 IP 和可复用的网络管理器。
+                if (stayInLobby && network != null && !network.ShutdownInProgress &&
+                    !network.IsListening && SceneManager.GetActiveScene().name == "LobbyScene")
+                {
+                    network.ConnectionApprovalCallback = null;
+                    yield break;
+                }
+
                 if (network != null)
                 {
                     Destroy(network.gameObject);
@@ -176,7 +194,7 @@ public class GameRoot : MonoBehaviour
 
             if (Instance != null) Panels?.PopAll();
             Time.timeScale = 1f;
-            yield return SceneManager.LoadSceneAsync("StartScene", LoadSceneMode.Single);
+            yield return SceneManager.LoadSceneAsync(stayInLobby ? "LobbyScene" : "StartScene", LoadSceneMode.Single);
         }
         finally
         {

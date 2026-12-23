@@ -74,7 +74,7 @@ public class MyEnemyHealth : NetworkBehaviour
         }
     }
     // 受伤
-    public void TakeDamage(int amount, RaycastHit hit, bool isCrit = false)
+    public void TakeDamage(int amount, RaycastHit hit, bool isCrit = false, MyPlayerScores attacker = null)
     {
         if (IsDead) return;
         // IsSpawned判断当前对象是否执行过网络生成
@@ -101,7 +101,7 @@ public class MyEnemyHealth : NetworkBehaviour
         if (CurrentHealth() <= 0)
         {
             IsDead = true;
-            Death();
+            Death(attacker);
         }
         // 受击减速
         deathMovement.Slow();
@@ -123,7 +123,7 @@ public class MyEnemyHealth : NetworkBehaviour
         StartCoroutine(HitFlash());
     }
     // 敌人死亡
-    private void Death()
+    private void Death(MyPlayerScores killer)
     {
         //取消敌人寻路
         deathMovement.enabled = false;
@@ -142,7 +142,11 @@ public class MyEnemyHealth : NetworkBehaviour
         //播放死亡粒子特效
         deathParticle.Play();
         //得分来自数据表
-        MyPlayerScores.Scores += (config != null ? config.score : 10);
+        int points = config != null ? config.score : 10;
+        if (!IsSpawned)
+            MyPlayerScores.Scores += points;
+        else if (killer != null)
+            killer.AddScore(points);
         // 通知其他客户端播放死亡粒子特效
         if (IsSpawned && IsServer) PlayDeathEffectsClientRpc();
     }
