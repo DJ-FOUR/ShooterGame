@@ -28,7 +28,7 @@ public abstract class BasePanel
     /// </summary>
     public bool IsModal { get; set; } = true;
 
-    /// <summary>是否暂停游戏时间。设置和确认框只拦截输入，结算时才暂停。</summary>
+    /// <summary>是否暂停游戏时间。单机对局打开设置时暂停，联机设置只拦截本机输入。</summary>
     public bool PausesGame { get; protected set; }
 
     /// <summary>

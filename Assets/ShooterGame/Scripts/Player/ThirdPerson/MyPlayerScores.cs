@@ -18,6 +18,8 @@ public class MyPlayerScores : NetworkBehaviour
     private readonly NetworkVariable<int> networkScore = new(
         0, NetworkVariableReadPermission.Owner, NetworkVariableWritePermission.Server);
 
+    public int ServerScore => networkScore.Value;
+
     public override void OnNetworkSpawn()
     {
         if (!IsOwner) return;

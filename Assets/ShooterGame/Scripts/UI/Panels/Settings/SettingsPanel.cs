@@ -1,3 +1,4 @@
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -40,6 +41,8 @@ public class SettingsPanel : BasePanel
         view.SetViewValues(ViewSettings.GetAll());
 
         bool inGame = SceneManager.GetActiveScene().name == "MainScene";
+        var network = NetworkManager.Singleton;
+        PausesGame = inGame && (network == null || !network.IsListening);
         view.SetMainMenuVisible(inGame);
     }
 

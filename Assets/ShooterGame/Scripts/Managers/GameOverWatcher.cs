@@ -10,7 +10,8 @@ using UnityEngine.SceneManagement;
 /// 失败：玩家死亡，立即进入倒计时。
 /// 触发后延迟若干秒再弹出结算面板，给死亡动画/粒子留时间。
 /// </summary>
-public class GameOverWatcher : MonoBehaviour
+[DefaultExecutionOrder(100)] // 在敌人攻击后判定死亡，先于 LateUpdate 的刷怪逻辑。
+public class GameOverWatcher : NetworkBehaviour
 {
     [Header("判定")]
     [Tooltip("开局后这段时间内不判胜利，避免第一波还没刷出来就误判")]
@@ -26,6 +27,13 @@ public class GameOverWatcher : MonoBehaviour
     [Tooltip("判定结束到弹出面板之间的延迟（秒）")]
     public float delayBeforePanel = 1f;
 
+    private static GameOverWatcher ended;
+    public static bool HasResult => ended != null;
+    // 从 MainScene 直接启动时没有 GameRoot，也要在实际打开面板后拦截输入。
+    private GameOverPanel resultPanel;
+    public static bool IsResultPanelOpen => HasResult && ended.resultPanel?.Root != null;
+    private GameManager game;
+    private MatchHud hud;
     private MyPlayerHealth player;
     private MyWaveManager waveManager;
 
@@ -37,17 +45,20 @@ public class GameOverWatcher : MonoBehaviour
     private bool isOnline;        // 是否处于联机模式
 
 
+    public override void OnDestroy()
+    {
+        hud?.Dispose();
+        base.OnDestroy();
+    }
+
     private void Start()
     {
         NetworkManager networkManager = NetworkManager.Singleton;
         isOnline = networkManager != null && networkManager.IsListening;
 
         // 联机时只有服务器负责判定胜负
-        if (isOnline && !networkManager.IsServer)
-        {
-            enabled = false;
-            return;
-        }
+        game = FindObjectOfType<GameManager>();
+        if (isOnline) hud = new MatchHud(game);
         // 单机模式获取本地玩家
         if (!isOnline)
         {
@@ -58,7 +69,11 @@ public class GameOverWatcher : MonoBehaviour
 
     private void Update()
     {
-        if (AreAllPlayersDead()) return;
+        if (GameRoot.IsLeaving || MatchLoading.IsLoading) return;
+        // 最后的扣血同步可能晚于结算 RPC，查看成绩前继续刷新血条。
+        hud?.Refresh();
+        if (finished || Time.timeScale == 0f) return;
+        if (isOnline && (!IsSpawned || !IsServer)) return;
         if (SceneManager.GetActiveScene().name != "MainScene") return;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -78,7 +93,7 @@ public class GameOverWatcher : MonoBehaviour
         elapsed += Time.deltaTime;
 
         // ① 失败：玩家死亡，不用等稳定时间
-        if ((player != null && player.IsPlayerDead))
+        if (AreAllPlayersDead())
         {
             Finish(false);
             return;
@@ -119,36 +134,66 @@ public class GameOverWatcher : MonoBehaviour
     {
         if (finished) return;
 
-        finished = true;
-
-        if (isOnline)
+        if (!isOnline)
         {
-            Debug.Log(victory
-                ? "[联机结算] 游戏胜利"
-                : "[联机结算] 所有玩家死亡，游戏失败");
-
-            // 下一步在这里通知所有客户端
+            ReceiveResult(victory, null);
             return;
         }
 
-        // 单机保留原有结算逻辑
-        StartCoroutine(ShowPanelAfterDelay(victory));
+        var clients = NetworkManager.Singleton.ConnectedClientsList;
+        var results = new MatchScore[clients.Count];
+        for (int i = 0; i < clients.Count; i++)
+        {
+            var obj = clients[i].PlayerObject;
+            if (!obj || !obj.IsSpawned) return;
+            var setup = obj.GetComponent<PlayerNetworkSetup>();
+            results[i] = new MatchScore
+            {
+                Number = setup.PlayerNumber,
+                Id = new Unity.Collections.FixedString64Bytes(obj.GetComponent<PlayerNameplate>().DisplayId),
+                Color = setup.NumberColor,
+                Points = setup.ScoreKeeper.ServerScore
+            };
+        }
+        System.Array.Sort(results, (a, b) => a.Number.CompareTo(b.Number));
+        finished = true;
+        // 下一步在这里通知所有客户端
+        ResultClientRpc(victory, results);
     }
 
-    private IEnumerator ShowPanelAfterDelay(bool victory)
+    [ClientRpc]
+    private void ResultClientRpc(bool victory, MatchScore[] results)
+    {
+        ReceiveResult(victory, results);
+    }
+
+    private void ReceiveResult(bool victory, MatchScore[] results)
+    {
+        if (HasResult || GameRoot.IsLeaving) return;
+        finished = true;
+        ended = this;
+        if (GameRoot.Instance != null) GameRoot.Panels?.PopAll();
+        // 单机保留原有结算逻辑
+        StartCoroutine(ShowPanelAfterDelay(new GameOverPanel(victory, MyPlayerScores.Scores, results)));
+    }
+
+    private IEnumerator ShowPanelAfterDelay(GameOverPanel panel)
     {
         // 用 Realtime 而不是 WaitForSeconds：
         // 万一延迟期间有人按 Esc 打开设置面板把 timeScale 归零，倒计时也能走完
         yield return new WaitForSecondsRealtime(delayBeforePanel);
 
-        if (GameRoot.Panels == null)
+        // 编辑器直接运行 MainScene 时没有常驻画布，使用本场景 HUD。
+        var panels = GameRoot.Instance != null ? GameRoot.Panels : new PanelManager(game.scoresText.canvas.transform);
+        // 只在按钮出现时释放一次鼠标，保留移动和后续视角切换。
+        Camera.main?.GetComponent<ViewModeController>()?.ReleaseCursorForResults();
+        MatchHud.ShowButton(game, () =>
         {
-            Debug.LogWarning("[结算] GameRoot.Panels 为空。GameRoot 挂在 StartScene 上，" +
-                             "直接从 MainScene 启动游戏时不会有结算面板。");
-            yield break;
-        }
-
-        GameRoot.Panels.Push(new GameOverPanel(victory));
+            hud?.Hide();
+            enabled = false;
+            resultPanel = panel;
+            panels.Push(panel);
+        });
     }
     // 判断所有玩家是否死亡
     private bool AreAllPlayersDead()

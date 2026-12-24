@@ -61,7 +61,7 @@ public class MyPlayerShooting : MonoBehaviour
 
     void Update()
     {
-        if (GameRoot.IsModalPanelOpen) return; // 模态面板打开时不射击（数据面板不挡）
+        if (GameOverWatcher.HasResult || GameRoot.IsModalPanelOpen) return; // 模态面板打开时不射击（数据面板不挡）
         //设置子弹的间隔时间
         time = time += Time.deltaTime;
         //开火键

@@ -34,9 +34,35 @@ public class GameOverView : MonoBehaviour
             scoreText.text = score.ToString();
     }
 
+    public void ShowTeam(MatchScore[] results)
+    {
+        scoreText.gameObject.SetActive(false);
+        var stars = (RectTransform)transform.Find("Score Stars");
+        var hint = GetComponentInChildren<UnityEngine.UI.Text>(true);
+        var template = Resources.Load<RectTransform>("Panel/TeamScoreRow");
+        float step = Mathf.Min(template.sizeDelta.y + 10, 500f / Mathf.Max(1, results.Length));
+        float top = step * results.Length / 2 - 65;
+        titleText.rectTransform.anchoredPosition = Vector2.up * (top + 161);
+        stars.anchoredPosition = Vector2.up * (top + 44);
+        hint.rectTransform.anchoredPosition = Vector2.down * (top + 200);
+        var heading = Instantiate(hint, stars, false);
+        heading.rectTransform.anchoredPosition = Vector2.zero;
+        heading.text = "本局得分";
+        heading.raycastTarget = false;
+        heading.color = new Color(1f, 0.82f, 0.5f);
+
+        for (int i = 0; i < results.Length; i++)
+        {
+            var row = new TeamRow(template, transform);
+            row.Panel.anchoredPosition = Vector2.up * (top - (i + 0.5f) * step);
+            row.Panel.localScale = Vector3.one * Mathf.Min(1, (step - 5) / template.sizeDelta.y);
+            row.ShowScore(results[i]);
+        }
+    }
+
     /// <summary>全屏按钮：点任意位置返回主界面</summary>
     public void OnClickBackToMenu()
     {
-        GameRoot.BackToMenu();
+        GameRoot.BackToMenu(this);
     }
 }

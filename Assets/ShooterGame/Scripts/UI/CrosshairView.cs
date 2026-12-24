@@ -121,6 +121,7 @@ public class CrosshairView : MonoBehaviour
                     && health != null
                     && viewMode.CurrentMode == ViewModeController.ViewMode.FirstPerson
                     && !viewMode.IsTransitioning
+                    && !GameOverWatcher.HasResult
                     && !GameRoot.IsModalPanelOpen
                     && !health.IsPlayerDead;
 

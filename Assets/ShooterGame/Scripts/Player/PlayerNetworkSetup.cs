@@ -36,6 +36,9 @@ public class PlayerNetworkSetup : NetworkBehaviour
 
     // 服务器写入分配结果，Owner 收到后才执行传送。w=0 表示仍在等待，原点也是有效出生点。
     private NetworkVariable<Vector4> start = new NetworkVariable<Vector4>();
+    // 出生位置的 w 同步本局编号，离队后不重排。
+    public int PlayerNumber => (int)start.Value.w;
+    public Color32 NumberColor => outfit.Value.a == 0 ? (Color32)Color.white : outfit.Value;
     public bool HasStartPosition => start.Value.w > 0;      //是否分配出生位置
     public Vector3 StartPosition => start.Value;
     public bool SpawnFailed { get; set; }
@@ -56,10 +59,10 @@ public class PlayerNetworkSetup : NetworkBehaviour
     }
 
     // 服务器首次为该玩家分配出生位置，并同步给各端。
-    public void AssignPosition(Vector3 point)
+    public void AssignPosition(Vector3 point, int number)
     {
         if (IsServer && !HasStartPosition)
-            start.Value = new Vector4(point.x, point.y, point.z, 1f);
+            start.Value = new Vector4(point.x, point.y, point.z, number);
     }
 
     // 角色拥有者将角色传送到出生点并同步朝向，成功时返回 true。

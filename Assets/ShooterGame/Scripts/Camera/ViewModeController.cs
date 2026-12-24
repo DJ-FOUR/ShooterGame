@@ -279,6 +279,12 @@ public class ViewModeController : MonoBehaviour
         SetCursorLocked(false);
     }
 
+    public void ReleaseCursorForResults()
+    {
+        cursorReleased = true;
+        SetCursorLocked(false);
+    }
+
     /// <summary>外部（UI 按钮 / 调试）也能调用</summary>
     public void ToggleView()
     {

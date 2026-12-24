@@ -38,7 +38,7 @@ public class MyEnemyAttack : MonoBehaviour
 
     private void Update()
     {
-        if (GameRoot.IsLeaving) return;
+        if (GameRoot.IsLeaving || Time.timeScale == 0f) return;
         if (!CanAttack()) return;
         if (enemyHealth.CurrentHealth() <= 0) return;
 

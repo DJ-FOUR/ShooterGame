@@ -361,7 +361,7 @@ public class FirstPersonShooting : MonoBehaviour
         // 鼠标用于操作界面时，左键不触发第一人称射击。
         if (Cursor.lockState != CursorLockMode.Locked) return true;
         if (health != null && health.IsPlayerDead) return true;
-        if (GameRoot.IsModalPanelOpen) return true;
+        if (GameOverWatcher.HasResult || GameRoot.IsModalPanelOpen) return true;
         return false;
     }
 

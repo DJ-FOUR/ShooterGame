@@ -24,7 +24,8 @@ public class GameRoot : MonoBehaviour
 
     /// <summary>是否有模态面板打开（玩家输入应被屏蔽）。数据面板这类覆盖层不算</summary>
     public static bool IsModalPanelOpen =>
-        IsLeaving || MatchLoading.IsLoading || (Instance != null && Panels != null && Panels.IsModalOpen);
+        IsLeaving || MatchLoading.IsLoading ||
+        (Instance != null ? Panels != null && Panels.IsModalOpen : GameOverWatcher.IsResultPanelOpen);
 
     [SerializeField] private Transform canvasRoot;   // 面板的画布（GlobalCanvas）
 
@@ -59,7 +60,7 @@ public class GameRoot : MonoBehaviour
 
     void Update()
     {
-        if (IsLeaving || MatchLoading.IsLoading) return;
+        if (IsLeaving || GameOverWatcher.HasResult || MatchLoading.IsLoading) return;
 
         // Tab：只在游戏场景里开关玩家数据面板
         if (Input.GetKeyDown(KeyCode.Tab))
@@ -108,7 +109,7 @@ public class GameRoot : MonoBehaviour
     {
         var network = NetworkManager.Singleton;
         if (network != null) network.OnClientStopped -= OnClientStopped;
-        if (wasHost || IsLeaving || network == null || !network.isActiveAndEnabled) return;
+        if (GameOverWatcher.HasResult || wasHost || IsLeaving || network == null || !network.isActiveAndEnabled) return;
 
         MonoBehaviour runner = Instance;
         if (runner == null) runner = MatchLoading.Current;

@@ -22,10 +22,10 @@ public class LobbyManager : MonoBehaviour
         public void Approve(NetworkManager.ConnectionApprovalRequest request,
             NetworkManager.ConnectionApprovalResponse response)
         {
-            if (MatchLoading.IsLoading || (Loading && SceneManager.GetActiveScene().name == "LobbyScene"))
+            if (GameOverWatcher.HasResult || MatchLoading.IsLoading || (Loading && SceneManager.GetActiveScene().name == "LobbyScene"))
             {
                 response.Approved = false;
-                response.Reason = "地图加载中，请稍后重试";
+                response.Reason = GameOverWatcher.HasResult ? "本局已结束" : "地图加载中，请稍后重试";
                 response.Pending = false;
                 return;
             }

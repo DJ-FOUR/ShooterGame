@@ -10,10 +10,14 @@ using UnityEngine;
 public class GameOverPanel : BasePanel
 {
     private readonly bool victory;
+    private readonly MatchScore[] results;
+    private readonly int score;
 
-    public GameOverPanel(bool victory) : base(new UIType("Panel/GameOver"))
+    public GameOverPanel(bool victory, int score, MatchScore[] results) : base(new UIType("Panel/GameOver"))
     {
         this.victory = victory;
+        this.results = results;
+        this.score = score;
 
         IsModal = true;
         PausesGame = true;
@@ -32,6 +36,7 @@ public class GameOverPanel : BasePanel
             return;
         }
 
-        view.Show(victory, MyPlayerScores.Scores);
+        view.Show(victory, score);
+        if (results != null) view.ShowTeam(results);
     }
 }

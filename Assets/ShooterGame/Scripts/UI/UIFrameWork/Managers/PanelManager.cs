@@ -123,7 +123,7 @@ public class PanelManager
             }
         }
 
-        // 仅恢复本管理器暂停过的时间，开关设置不修改游戏速度。
+        // 仅恢复本管理器暂停过的时间，联机设置不修改游戏速度。
         if (!timeScaleBeforePause.HasValue) return;
         Time.timeScale = timeScaleBeforePause.Value;
         timeScaleBeforePause = null;

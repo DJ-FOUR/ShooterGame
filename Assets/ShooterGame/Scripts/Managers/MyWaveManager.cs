@@ -36,7 +36,7 @@ public class MyWaveManager : NetworkBehaviour
         waitTimer = waveConfig.startDelay;
     }
 
-    void Update()
+    void LateUpdate()
     {
         // 联机模式下，只有服务器负责刷怪
         if (NetworkManager.Singleton != null &&
@@ -44,7 +44,9 @@ public class MyWaveManager : NetworkBehaviour
             !NetworkManager.Singleton.IsServer)
             return;
 
-        if (GameRoot.IsLeaving || MatchLoading.IsLoading) return;
+        // 判负之后停止本波和后续波次。暂停时即使计时已归零也不刷怪。
+        if (GameRoot.IsLeaving || MatchLoading.IsLoading || GameOverWatcher.HasResult || Time.timeScale == 0f)
+            return;
         //当前波次刷完
         if (finished) return;       
         //正在刷当前波次

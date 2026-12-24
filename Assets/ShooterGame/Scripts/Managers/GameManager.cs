@@ -30,6 +30,7 @@ public class GameManager : MonoBehaviour
     public GameObject LocalPlayer => localPlayer;
 
     private bool bindingFailed;
+    private int nextPlayerNumber = 1;
     private Transform Origin => playerSpawnPoint != null ? playerSpawnPoint : transform;
 
     [Header("出生点（相对 PlayerSpawnPoint 的世界 X、Z 偏移，单位米）")]
@@ -121,7 +122,7 @@ public class GameManager : MonoBehaviour
             Debug.LogError("[GameManager] 没有安全的空闲出生点，未解锁该玩家", setup);
             return;
         }
-        setup.AssignPosition(position);
+        setup.AssignPosition(position, nextPlayerNumber++);
         assigned.Add(setup);
     }
 
