@@ -24,6 +24,10 @@ public class SettingsView : MonoBehaviour
     public Text[] viewLabels;         // 右侧数值文字
     public string[] viewFormats;      // 每个滑块的显示格式，例如 "{0:F0}°"
 
+    [Header("玩法页")]
+    public Button[] difficultyButtons;
+    public Text difficultyLabel;
+
     [Header("顶部按钮")]
     public GameObject mainMenuButton; // MAIN MENU 按钮，只在游戏场景显示
 
@@ -34,6 +38,8 @@ public class SettingsView : MonoBehaviour
 
     /// <summary>视角滑块拖动事件：（ViewSettings 下标, 新值）</summary>
     public event Action<int, float> ViewChanged;
+
+    public event Action<int> DifficultyChanged;
 
     /// <summary>
     /// 玩家点击恢复默认事件
@@ -64,7 +70,25 @@ public class SettingsView : MonoBehaviour
             UpdateViewLabel(index, viewSliders[i].value);
         }
 
+        for (int i = 0; i < difficultyButtons.Length; i++)
+        {
+            int level = i;
+            difficultyButtons[i].onClick.AddListener(() => DifficultyChanged?.Invoke(level));
+        }
+
         ShowPage(0);
+    }
+
+    public void SetDifficulty(int level, bool locked = false, bool client = false)
+    {
+        difficultyLabel.text = client ? "难度（由房主设置）" : locked ? "难度（已锁定）" : "难度";
+        for (int i = 0; i < difficultyButtons.Length; i++)
+        {
+            Button button = difficultyButtons[i];
+            button.gameObject.SetActive(!client);
+            button.interactable = !locked;
+            button.image.color = i == level ? SelectedColor : NormalColor;
+        }
     }
 
     /// <summary>

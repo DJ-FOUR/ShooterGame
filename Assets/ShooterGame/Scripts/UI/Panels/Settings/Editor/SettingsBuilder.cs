@@ -60,7 +60,7 @@ public static class SettingsBuilder
 
         string[] tabNames = { "GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY" };
         // tabLabels 是界面显示文字，tabNames 只用于对象命名（保持英文稳定）
-        string[] tabLabels = { "图形", "音频", "操控", "玩法" };
+        string[] tabLabels = { "显示", "音频", "操控", "玩法" };
         Image[] tabImages = new Image[tabNames.Length];
         for (int i = 0; i < tabNames.Length; i++)
         {
@@ -92,7 +92,7 @@ public static class SettingsBuilder
         GameObject content = CreateUI("Content", frame.transform);
         PlaceCenter(Rect(content), new Vector2(680f, 490f), new Vector2(120f, -20f));
 
-        Text pageTitle = AddText(content.transform, "图形设置", 30, TextAnchor.MiddleCenter);
+        Text pageTitle = AddText(content.transform, "显示设置", 30, TextAnchor.MiddleCenter);
         PlaceCenter(pageTitle.rectTransform, new Vector2(640f, 50f), new Vector2(0f, 200f));
 
         GameObject[] pages = new GameObject[tabNames.Length];
@@ -141,9 +141,10 @@ public static class SettingsBuilder
         // ---------- GAMEPLAY ----------
         MakeToggleRow(pages[3], 0, "显示伤害数字", true);
         MakeToggleRow(pages[3], 1, "自动装弹", false);
-        Slider difficultySlider;
-        Text difficultyLabel;
-        MakeSliderRow(pages[3], 2, "难度", 0.5f, out difficultySlider, out difficultyLabel);
+        Transform difficulty = MakeRow(pages[3], 2, "难度");
+        view.difficultyLabel = difficulty.parent.GetComponentInChildren<Text>();
+        view.difficultyButtons = MakeDifficultyButtons(difficulty, view.difficultyLabel.font);
+        view.SetDifficulty(0);
 
         // ---------- 底部按钮 ----------
         // 音量是实时生效、关面板自动存档，所以不需要“应用”按钮
@@ -168,7 +169,7 @@ public static class SettingsBuilder
         view.pages = pages;
         view.tabImages = tabImages;
         view.pageTitle = pageTitle;
-        view.pageTitles = new[] { "图形设置", "音频设置", "操控设置", "玩法设置" };
+        view.pageTitles = new[] { pageTitle.text, "音频设置", "操控设置", "玩法设置" };
         view.audioSliders = audioSliders;
         view.audioLabels = audioLabels;
         view.viewSliders = viewSliders;
@@ -177,7 +178,7 @@ public static class SettingsBuilder
         view.mainMenuButton = menuBtn.gameObject;
 
         // ---------- 初始状态 ----------
-        // 预制体本身只保留图形页可见、页签高亮第 0 个。
+        // 预制体本身只保留显示页可见、页签高亮第 0 个。
         // 否则编辑模式下（Start 不会执行）四个页会叠在一起显示。
         for (int i = 0; i < pages.Length; i++)
         {
@@ -465,6 +466,38 @@ public static class SettingsBuilder
             txt.fontSize = 18;
             txt.color = TextColor;
         }
+    }
+
+    private static Button[] MakeDifficultyButtons(Transform slot, Font font)
+    {
+        const string audio = "Assets/ShooterGame/Audio/";
+        var focus = AssetDatabase.LoadAssetAtPath<AudioClip>(audio + "UI/Focus.wav");
+        var press = AssetDatabase.LoadAssetAtPath<AudioClip>(audio + "UI/Press.wav");
+        var mixer = AssetDatabase.LoadAssetAtPath<UnityEngine.Audio.AudioMixer>(audio + "Mixers/MasterMixer.mixer");
+        var output = System.Array.Find(mixer.FindMatchingGroups("Soundeffects"), group => group.name == "Soundeffects");
+        string[] labels = { "低", "中", "高" };
+        var buttons = new Button[labels.Length];
+        for (int i = 0; i < labels.Length; i++)
+        {
+            Button button = MakeBottomButton(slot, "Difficulty_" + i, labels[i], Vector2.zero);
+            var rt = (RectTransform)button.transform;
+            rt.anchorMin = new Vector2(i / 3f, 0f);
+            rt.anchorMax = new Vector2((i + 1) / 3f, 1f);
+            rt.sizeDelta = new Vector2(-8f, 6f);
+            button.GetComponentInChildren<Text>(true).font = font;
+
+            var feedback = button.gameObject.AddComponent<ButtonHoverScale>();
+            feedback.hoverScale = 1.06f;
+            feedback.smoothSpeed = 30f;
+            var serialized = new SerializedObject(feedback);
+            serialized.FindProperty("pressScale").floatValue = 0.94f;
+            serialized.FindProperty("focusSound").objectReferenceValue = focus;
+            serialized.FindProperty("pressSound").objectReferenceValue = press;
+            serialized.FindProperty("output").objectReferenceValue = output;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            buttons[i] = button;
+        }
+        return buttons;
     }
 
     private static Button MakeBottomButton(Transform parent, string objectName, string label, Vector2 position)

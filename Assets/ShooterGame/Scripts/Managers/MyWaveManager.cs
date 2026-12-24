@@ -1,6 +1,4 @@
-﻿using System.Collections.Generic;
-using UnityEngine;
-using Unity.Netcode;
+﻿using UnityEngine;
 using Unity.Netcode;
 
 /// <summary>
@@ -15,25 +13,23 @@ public class MyWaveManager : NetworkBehaviour
     public Transform[] spawnPoints;
 
     private int waveIndex = -1;      // 当前波次下标，-1 表示还没开始
-    private int spawnedInWave;       // 本波已刷出数量
-    private float spawnTimer;        // 距离下一次刷怪的倒计时
-    private float waitTimer;         // 距离下一波开始的倒计时
-    private bool spawning;           // 是否正在刷本波
-    private bool finished;           // 所有波次是否已刷完
+    private int remaining;           // 本波剩余数量，归零后等待下一波
+    private float timer;             // 距离下一次刷怪或下一波开始的倒计时
+    private float spawnScale;
 
     /// <summary>所有波次是否都已刷完（不代表场上敌人已清空，结算判定要用两个条件）</summary>
-    public bool IsFinished => finished;
+    public bool IsFinished { get; private set; }
 
     void Start()
     {
         if (waveConfig == null || waveConfig.waves == null || waveConfig.waves.Length == 0)
         {
-
             enabled = false;
             return;
         }
 
-        waitTimer = waveConfig.startDelay;
+        spawnScale = GameplaySettings.SpawnScale;
+        timer = waveConfig.startDelay;
     }
 
     void LateUpdate()
@@ -45,21 +41,24 @@ public class MyWaveManager : NetworkBehaviour
             return;
 
         // 判负之后停止本波和后续波次。暂停时即使计时已归零也不刷怪。
-        if (GameRoot.IsLeaving || MatchLoading.IsLoading || GameOverWatcher.HasResult || Time.timeScale == 0f)
+        if (IsFinished || GameRoot.IsLeaving || MatchLoading.IsLoading || GameOverWatcher.HasResult || Time.timeScale == 0f)
             return;
-        //当前波次刷完
-        if (finished) return;       
-        //正在刷当前波次
-        if (spawning)               
+
+        timer -= Time.deltaTime * spawnScale;
+        if (timer > 0f) return;
+
+        // 当前波次刷完，开始刷下一波
+        if (remaining <= 0)
         {
-            UpdateSpawning();
+            BeginNextWave();
+            return;
         }
-        //开始刷下一波
-        else
-        {
-            waitTimer -= Time.deltaTime;
-            if (waitTimer <= 0f) BeginNextWave();
-        }
+
+        // 刷本波剩余敌人
+        WaveEntry wave = waveConfig.waves[waveIndex];
+        SpawnOne(wave);
+        remaining--;
+        timer = remaining > 0 ? wave.spawnInterval : waveConfig.timeBetweenWaves;
     }
 
     /// <summary>
@@ -70,14 +69,13 @@ public class MyWaveManager : NetworkBehaviour
         waveIndex++;
         if (waveIndex >= waveConfig.waves.Length)
         {
-            finished = true;
+            IsFinished = true;
             return;
         }
-        spawnedInWave = 0;
-        spawning = true;
-        spawnTimer = 0f;   // 立刻刷第一只
 
         WaveEntry wave = waveConfig.waves[waveIndex];
+        remaining = Mathf.RoundToInt(wave.count * spawnScale);
+        timer = remaining > 0 ? 0f : waveConfig.timeBetweenWaves;   // 立刻刷第一只
 
         if (IsSpawned)
         {
@@ -89,28 +87,6 @@ public class MyWaveManager : NetworkBehaviour
         {
             // 单机：直接触发本地事件
             GameEvents.RaiseWaveStarted(waveIndex + 1, wave.waveName);
-        }
-    }
-
-    /// <summary>
-    /// 刷本波剩余敌人
-    /// </summary>
-    void UpdateSpawning()
-    {
-        WaveEntry wave = waveConfig.waves[waveIndex];
-
-        spawnTimer -= Time.deltaTime;
-        if (spawnedInWave < wave.count && spawnTimer <= 0f)
-        {
-            SpawnOne(wave);
-            spawnedInWave++;
-            spawnTimer = wave.spawnInterval;
-        }
-
-        if (spawnedInWave >= wave.count)
-        {
-            spawning = false;
-            waitTimer = waveConfig.timeBetweenWaves;
         }
     }
 

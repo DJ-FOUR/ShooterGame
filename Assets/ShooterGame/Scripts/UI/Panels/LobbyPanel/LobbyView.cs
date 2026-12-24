@@ -27,7 +27,9 @@ public sealed class LobbyView : MonoBehaviour
     private Button wardrobe;
     private WardrobeView wardrobeView;
 
-    private enum Page { Menu, Join, Connecting, Host, Guest, Leaving, Starting }
+    private enum Page { Menu, Browse, Join, Connecting, Host, Guest, Leaving, Starting }
+    private LanRoomBrowser browser;
+    private string joiningRoom;
     private Page current;
     private LobbyRoster roster;
     private bool rosterDirty;
@@ -43,18 +45,35 @@ public sealed class LobbyView : MonoBehaviour
         wardrobe = Instantiate(Resources.Load<GameObject>("Panel/WardrobeBadge"), transform).GetComponent<Button>();
         wardrobe.onClick.AddListener(OpenWardrobe);
 
-        openJoin.onClick.AddListener(() =>
+        var rooms = lobby.GetComponent<LanRoomManager>();
+        if (!rooms) rooms = lobby.gameObject.AddComponent<LanRoomManager>();
+        browser = Instantiate(Resources.Load<LanRoomBrowser>("Panel/LanRoomBrowser"), joinPanel.transform.parent);
+        browser.Initialize(rooms, JoinDiscovered);
+        openJoin.onClick.AddListener(() => Show(Page.Browse));
+        browser.direct.onClick.AddListener(() =>
         {
             Show(Page.Join);
             address.ActivateInputField();
         });
-        cancelJoin.onClick.AddListener(() =>
+        cancelJoin.onClick.AddListener(() => Show(Page.Browse));
+        browser.back.onClick.AddListener(() =>
         {
             Show(Page.Menu);
             EventSystem.current?.SetSelectedGameObject(openJoin.gameObject);
         });
         address.onValueChanged.AddListener(UpdateAddress);
         Show(Page.Menu);
+    }
+
+    private void JoinDiscovered(RoomInfo room)
+    {
+        if (!lobby.JoinLanRoom(room))
+        {
+            browser.ShowFailure();
+            return;
+        }
+        joiningRoom = LanRoomRow.Title(room);
+        Show(Page.Connecting);
     }
 
     private void OnEnable()
@@ -146,8 +165,16 @@ public sealed class LobbyView : MonoBehaviour
         }
         else if (current == Page.Connecting)
         {
-            Show(Page.Join);
-            addressLabel.text = "连接失败，请检查房主 IP";
+            if (joiningRoom != null)
+            {
+                Show(Page.Browse);
+                browser.ShowFailure();
+            }
+            else
+            {
+                Show(Page.Join);
+                addressLabel.text = "连接失败，请检查房主 IP";
+            }
         }
         else if (current == Page.Host || current == Page.Guest || current == Page.Leaving)
         {
@@ -173,9 +200,11 @@ public sealed class LobbyView : MonoBehaviour
     private void Show(Page page)
     {
         current = page;
+        if (page != Page.Connecting) joiningRoom = null;
+        browser.gameObject.SetActive(page == Page.Browse);
         choices.SetActive(page == Page.Menu);
         joinPanel.SetActive(page == Page.Join);
-        roomPanel.SetActive(page != Page.Menu && page != Page.Join);
+        roomPanel.SetActive(page != Page.Menu && page != Page.Join && page != Page.Browse);
         startGame.gameObject.SetActive(page == Page.Host);
         bool busy = page == Page.Leaving || page == Page.Starting;
         wardrobe.interactable = !busy && page != Page.Connecting;
@@ -193,14 +222,14 @@ public sealed class LobbyView : MonoBehaviour
                 UpdateAddress(address.text);
                 break;
             case Page.Host:
-                status.text = "房间已创建";
+                status.text = lobby.IsAdvertising ? "房间已创建" : "搜房不可用，请用 IP 直连";
                 break;
             case Page.Guest:
                 status.text = "已加入房间";
                 break;
             case Page.Connecting:
                 status.text = "正在连接";
-                detail.text = address.text.Trim();
+                detail.text = joiningRoom ?? address.text.Trim();
                 break;
             case Page.Leaving:
             case Page.Starting:

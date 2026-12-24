@@ -22,7 +22,7 @@ public class MyEnemyAttack : MonoBehaviour
 
         EnemyConfig config = enemyHealth.Config;
 
-        damage = config != null ? config.damage : 10f;
+        damage = (config != null ? config.damage : 10f) * GameplaySettings.DamageScale;
         attackInterval = config != null ? config.attackInterval : 2.5f;
 
         realTime = attackInterval;

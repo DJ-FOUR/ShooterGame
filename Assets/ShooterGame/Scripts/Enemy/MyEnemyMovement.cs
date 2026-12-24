@@ -30,7 +30,7 @@ public class MyEnemyMovement : MonoBehaviour
         // 移速来自数据表；没配时沿用预制体上 NavMeshAgent.speed
         MyEnemyHealth health = GetComponent<MyEnemyHealth>();
         EnemyConfig config = health != null ? health.Config : null;
-        originalSpeed = (config != null) ? config.moveSpeed : nav.speed;
+        originalSpeed = (config != null ? config.moveSpeed : nav.speed) * GameplaySettings.SpeedScale;
         nav.speed = originalSpeed;
 
         // 联机模式下，禁止普通客户端控制敌人移动

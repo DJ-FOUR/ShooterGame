@@ -7,6 +7,10 @@ using System.Net;
 
 public class LobbyManager : MonoBehaviour
 {
+    private const ushort GamePort = 7777;
+    private LanDiscoveryServer discovery;
+    public bool IsAdvertising => discovery && discovery.IsAdvertising;
+
     public Button createRoomButton;
     public Button joinRoomButton;
     public Button leaveRoomButton;
@@ -57,8 +61,10 @@ public class LobbyManager : MonoBehaviour
             return;
         }
        
+        discovery = GetComponent<LanDiscoveryServer>();
         //本机作为服务器开始监听时触发事件
         NetworkManager.Singleton.OnServerStarted += HandleServerStarted;
+        NetworkManager.Singleton.OnServerStopped += HandleServerStopped;
         //客户端连接成功时触发事件
         NetworkManager.Singleton.OnClientConnectedCallback += HandleClientConnected;
         //有客户端断开时触发事件
@@ -71,6 +77,7 @@ public class LobbyManager : MonoBehaviour
         if (NetworkManager.Singleton == null) return;
 
         NetworkManager.Singleton.OnServerStarted -= HandleServerStarted;
+        NetworkManager.Singleton.OnServerStopped -= HandleServerStopped;
         NetworkManager.Singleton.OnClientConnectedCallback -= HandleClientConnected;
         NetworkManager.Singleton.OnClientDisconnectCallback -= HandleClientDisconnected;
     }
@@ -78,6 +85,19 @@ public class LobbyManager : MonoBehaviour
     private void HandleServerStarted()
     {
         Debug.Log("[Lobby] 服务器已启动");
+        if (!discovery || !NetworkManager.Singleton.IsHost) return;
+
+        discovery.StartDiscovery(new RoomInfo
+        {
+            gamePort = GamePort,
+            // 沿用当前大厅不限制人数的规则。
+            maxPlayers = 0
+        });
+    }
+
+    private void HandleServerStopped(bool wasHost)
+    {
+        if (discovery) discovery.StopDiscovery();
     }
 
     // 有客户端连接成功
@@ -127,7 +147,7 @@ public class LobbyManager : MonoBehaviour
         // 第二个参数：端口，和项目里一直使用的 7777 对应
         // 第三个参数：服务器实际监听的地址。
         // 写 0.0.0.0 表示监听本机所有网卡，局域网其他电脑才能连进来
-        transport.SetConnectionData("127.0.0.1", 7777, "0.0.0.0");
+        transport.SetConnectionData("127.0.0.1", GamePort, "0.0.0.0");
 
         // StartHost() 会把本机同时启动为“服务器 + 本地客户端”
         // 返回 false 说明启动失败，比如 7777 端口已经被占用
@@ -169,17 +189,35 @@ public class LobbyManager : MonoBehaviour
             return;
         }
 
+        JoinEndpoint(ipAddress, GamePort);
+    }
+
+    public bool JoinLanRoom(RoomInfo room)
+    {
+        if (room == null || !room.canJoin || room.isPlaying ||
+            room.gamePort < 1 || room.gamePort > ushort.MaxValue ||
+            !IPAddress.TryParse(room.hostIP, out var ip)) return false;
+
+        return JoinEndpoint(ip, (ushort)room.gamePort);
+    }
+
+    private bool JoinEndpoint(IPAddress ipAddress, ushort port)
+    {
+        var networkManager = NetworkManager.Singleton;
+        if (GameRoot.IsLeaving || networkManager == null || networkManager.IsListening)
+            return false;
+
         // 取得设置地址用的 UnityTransport
         UnityTransport transport = networkManager.GetComponent<UnityTransport>();
         if (transport == null)
         {
             Debug.LogError("[Lobby] NetworkManager 上没有 UnityTransport");
-            return;
+            return false;
         }
 
         // 客户端只需要设置“要连哪个房主、哪个端口”
         // 7777 必须和房主监听时使用的端口一致
-        transport.SetConnectionData(ipAddress.ToString(), 7777);
+        transport.SetConnectionData(ipAddress.ToString(), port);
 
         // 调试用：连接失败时约 5 秒结束尝试，而不是默认的约 60 秒
         transport.MaxConnectAttempts = 5;
@@ -190,7 +228,9 @@ public class LobbyManager : MonoBehaviour
         if (!networkManager.StartClient())
         {
             Debug.LogError("[Lobby] 加入房间失败：StartClient 返回 false");
+            return false;
         }
+        return true;
     }
     /// <summary>
     /// 开始游戏，通过NGO让所有客户端一起加载进入游戏
@@ -207,6 +247,7 @@ public class LobbyManager : MonoBehaviour
         if (IsStarting) return;
         var result = networkManager.SceneManager.LoadScene(MatchLoading.SceneName, LoadSceneMode.Single);
         spawns.Loading = result == SceneEventProgressStatus.Started;
+        if (spawns.Loading && discovery) discovery.StopDiscovery();
         if (!spawns.Loading) Debug.LogError($"[Lobby] 无法进入加载场景：{result}");
     }
     /// <summary>
@@ -214,11 +255,14 @@ public class LobbyManager : MonoBehaviour
     /// </summary>
     public void OnLeaveRoomClick()
     {
-        if (!IsStarting) GameRoot.LeaveRoom(this);
+        if (IsStarting) return;
+        if (discovery) discovery.StopDiscovery();
+        GameRoot.LeaveRoom(this);
     }
 
     public void OnBackToMenu()
     {
+        if (discovery) discovery.StopDiscovery();
         GameRoot.BackToMenu(this);
     }
 }

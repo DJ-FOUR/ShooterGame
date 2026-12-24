@@ -10,6 +10,7 @@ using UnityEngine.SceneManagement;
 public class SettingsPanel : BasePanel
 {
     private SettingsView view;
+    private bool inGame;
 
     public SettingsPanel() : base(new UIType("Panel/Settings")) { }
 
@@ -31,6 +32,9 @@ public class SettingsPanel : BasePanel
         view.ViewChanged -= OnViewChanged;
         view.ViewChanged += OnViewChanged;
 
+        view.DifficultyChanged -= OnDifficultyChanged;
+        view.DifficultyChanged += OnDifficultyChanged;
+
         view.ResetRequested -= OnResetRequested;
         view.ResetRequested += OnResetRequested;
 
@@ -40,9 +44,11 @@ public class SettingsPanel : BasePanel
 
         view.SetViewValues(ViewSettings.GetAll());
 
-        bool inGame = SceneManager.GetActiveScene().name == "MainScene";
+        inGame = SceneManager.GetActiveScene().name == "MainScene";
         var network = NetworkManager.Singleton;
-        PausesGame = inGame && (network == null || !network.IsListening);
+        bool online = network != null && network.IsListening;
+        PausesGame = inGame && !online;
+        view.SetDifficulty(GameplaySettings.Level, inGame, inGame && online && !network.IsServer);
         view.SetMainMenuVisible(inGame);
     }
 
@@ -52,6 +58,7 @@ public class SettingsPanel : BasePanel
         {
             view.VolumeChanged -= OnVolumeChanged;
             view.ViewChanged -= OnViewChanged;
+            view.DifficultyChanged -= OnDifficultyChanged;
             view.ResetRequested -= OnResetRequested;
         }
 
@@ -86,6 +93,15 @@ public class SettingsPanel : BasePanel
 
         ViewSettings.ResetAll();
         if (view != null) view.SetViewValues(ViewSettings.GetAll());
+
+        OnDifficultyChanged(0);
+    }
+
+    private void OnDifficultyChanged(int level)
+    {
+        if (inGame) return;
+        GameplaySettings.Level = level;
+        view.SetDifficulty(level);
     }
 
     /// <summary>视角滑块：写进存档，同时立刻改到场景里的相机上</summary>
