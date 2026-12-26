@@ -1,6 +1,6 @@
 # ToyRoom 广域网联机开发方案 · UOS Sync Relay
 
-**当前进入 R1，ToyRoom 主工程尚未安装 UOS。** 独立示例已通过同机云中继验证，异网双机测试待做。接下来从第 3 节开始，沿用现有应用 `ShooterGame`。代码基线为 `main` 的 `bb96569`，详见 [NGO 多人联机开发进度](NGO多人联机开发进度.md)。
+**R1-C 已通过主工程同机建房和按码加入测试。** 2026-12-26 在 `main` 的 `25fe5a6` 工作区接入现有应用 `ShooterGame`。异网双机测试待做，详见 [NGO 多人联机开发进度](NGO多人联机开发进度.md)。
 
 ## 1. 首版目标和边界
 
@@ -45,7 +45,7 @@
 | 核对项 | 已查到的版本信息 | 验证重点 |
 | --- | --- | --- |
 | ToyRoom | Unity `2022.3.62f3c1`、NGO `1.12.2`、Transport `1.5.0`、Collections `1.2.4` | 对照 [manifest.json](../Packages/manifest.json) 和 [packages-lock.json](../Packages/packages-lock.json)，先保持现有版本。 |
-| [UOS Launcher](https://cnb.cool/unity/uos/UOSLauncher) | 核对时为 `2.10.7`，提交 `76a5a7e`，要求 Unity 2021.3 起 | 已确认本机 Git 可读取仓库。尚未在项目中安装。 |
+| [UOS Launcher](https://cnb.cool/unity/uos/UOSLauncher) | 核对时为 `2.10.7`，提交 `76a5a7e`，要求 Unity 2021.3 起 | 主工程已安装并关联 ShooterGame。 |
 | [UOS Sync Relay SDK](https://cnb.cool/unity/uos/SyncRelaySDK) | 核对时为 `1.2.9`，提交 `e317a9d`，包名 `cn.unity.uos.sync.relay` | 官方示例推荐 NGO 1.3.1 起，[问答](https://uos.unity.cn/docs/sync/qa.html) 列出 UTP 1.x 和 2.x。先测 UTP，确认 SDK 依赖能编译并完成 Windows 构建。 |
 
 上表只说明仓库和文档信息。Git 地址跟随上游更新，以实际安装的包版本和提交号为准。核对 Launcher 生成的 `Assets/Resources/UOSSettings.asset`、`Assets/Editor/UOSEnvironments.asset` 等文件。含凭据的配置留在本地，提交前检查变更，避免把服务密钥提交到仓库或随客户端分发。
@@ -61,6 +61,12 @@
 **验收范围**　同机示例验证后开始接入 ToyRoom。异网同步、交换房主和试用余量单独跟踪，正式游戏的按码加入、切场和战斗仍待验证。
 
 ## 3. R1 第二阶段 · ToyRoom 最小联机
+
+**目前入口**　从大厅选择「广域网」，点击「创建房间」。房间码出现后，点击旁边的「复制」发给好友。来宾选择「广域网」和「输入房间码」，粘贴后按回车或点击「加入房间」。连接时按 Esc 可取消。房主通过「解散房间」结束会话，再切回局域网。请在退出 Play 前先解散，强制退出时云房间可能需要等空房回收。
+
+**实现边界**　大厅启动时生成模式切换按钮和复制按钮，沿用现有按钮的动效、音效。仅提交广域网请求时添加中继组件。房间为公开房，命名空间 `ToyRoom-v1`，上限含房主 4 人。客户端查询房间状态，房主在 NGO 审批时拦截已开局的请求。云端 Running 状态切换、满员并发与完整战斗仍待后续验证或开发。
+
+**同机复测**　建房超过 2 分钟后，克隆凭原码再次加入成功。关房成功后，旧码被拒绝。两端切回 LAN 后，IP 直连和 UDP 搜房通过。仍须补做 Windows 构建、异网双机与交换房主测试。
 
 ### R1-A　安装依赖并保留局域网
 
@@ -79,7 +85,7 @@
 
 | 位置 | 计划改动 |
 | --- | --- |
-| 拟新增 `Assets/ShooterGame/Scripts/Network/Relay/UosRoomService.cs` | 封装玩家标识、UOS 房间创建、按码查询、状态更新、超时和回调。保留原有昵称和睡衣存档。原型为每个进程生成独立玩家 ID，同机多开也不重复。该 ID 仅用于区分玩家，不能作为可信账号凭证。 |
+| [UosRoomService.cs](../Assets/ShooterGame/Scripts/Network/Relay/UosRoomService.cs) | 封装玩家标识、UOS 建房、按码查询、超时和回调。保留原有昵称和睡衣存档。每个服务实例生成独立玩家 ID，同机多开也不重复。该 ID 仅用于区分玩家，不能作为可信账号凭证。 |
 | [LobbyManager.cs](../Assets/ShooterGame/Scripts/Managers/LobbyManager.cs) | 统一管理连接模式、互斥、审批及 NGO 启动。仅 LAN 房主在 `HandleServerStarted` 启动 UDP 应答。保留 `JoinEndpoint` 的 IP 加入逻辑。 |
 | [LobbyView.cs](../Assets/ShooterGame/Scripts/UI/Panels/LobbyPanel/LobbyView.cs) 和 [LobbyScene](../Assets/Scenes/LobbyScene.unity) | 增加模式选择、建房、房间码复制和输入。云请求期间显示当前步骤，避免 `Update()` 在 NGO 尚未监听时误判连接失败。广域网不显示 LAN 搜房警告。 |
 | [LanRoomBrowser.cs](../Assets/ShooterGame/Scripts/UI/Panels/LobbyPanel/LanRoomBrowser.cs) | 进入广域网时关闭浏览器并停止广播。局域网仍支持自动刷新和 IP 直连。 |

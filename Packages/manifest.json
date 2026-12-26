@@ -1,5 +1,8 @@
 {
   "dependencies": {
+    "cn.unity.uos.launcher": "https://cnb.cool/unity/uos/UOSLauncher.git",
+    "cn.unity.uos.sync.relay": "https://cnb.cool/unity/uos/SyncRelaySDK.git",
+    "cn.unity.uos.transport.kcp2k": "https://cnb.cool/unity/uos/Transport.git?path=/kcp2k",
     "com.coplaydev.unity-mcp": "https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#main",
     "com.unity.ai.navigation": "1.1.7",
     "com.unity.collab-proxy": "2.12.4",

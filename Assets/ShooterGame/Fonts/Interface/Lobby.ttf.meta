@@ -1,0 +1,23 @@
+fileFormatVersion: 2
+guid: 210d1a27269246bc81a00b3d130a3d48
+TrueTypeFontImporter:
+  externalObjects: {}
+  serializedVersion: 4
+  fontSize: 16
+  forceTextureCase: -2
+  characterSpacing: 0
+  characterPadding: 1
+  includeFontData: 1
+  fontNames:
+  - ToyRoom Lobby
+  - Noto Sans SC
+  fallbackFontReferences:
+  - {fileID: 12800000, guid: e5b81bf9a50032d43970d3fdacff747b, type: 3}
+  customCharacters:
+  fontRenderingMode: 0
+  ascentCalculationMode: 1
+  useLegacyBoundsCalculation: 0
+  shouldRoundAdvanceValue: 1
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

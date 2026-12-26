@@ -1,6 +1,6 @@
 © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
 
-Interface Body and Interface Display are static subsets of Noto Sans SC.
+Interface Body, Interface Display and ToyRoom Lobby are static subsets of Noto Sans SC.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL

@@ -4,6 +4,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using Unity.Netcode.Transports.UTP;
 using System.Net;
+using Unity.Sync.Relay.Transport.Netcode;
 
 public class LobbyManager : MonoBehaviour
 {
@@ -15,6 +16,20 @@ public class LobbyManager : MonoBehaviour
     public Button joinRoomButton;
     public Button leaveRoomButton;
     public InputField addressInput;
+    public bool UseRelay { get; private set; }
+    public UosRoomService Relay { get; private set; }
+    public string RelayError { get; private set; }
+
+    private bool CanConnect(NetworkManager network) =>
+        !GameRoot.IsLeaving && network != null && !network.IsListening &&
+        !network.ShutdownInProgress && !(Relay && Relay.Connecting);
+
+    public void SetMode(bool useRelay)
+    {
+        if (!CanConnect(NetworkManager.Singleton)) return;
+        UseRelay = useRelay;
+        RelayError = null;
+    }
 
     // 只负责大厅的初始位置。每批九个位置随机抽取，用完后换到下一排区域。
     private sealed class LobbySpawns
@@ -22,14 +37,23 @@ public class LobbyManager : MonoBehaviour
         private readonly System.Collections.Generic.List<Vector3> free = new System.Collections.Generic.List<Vector3>();
         private int batch;
         public bool Loading;
+        public bool IsRelay;
 
         public void Approve(NetworkManager.ConnectionApprovalRequest request,
             NetworkManager.ConnectionApprovalResponse response)
         {
-            if (GameOverWatcher.HasResult || MatchLoading.IsLoading || (Loading && SceneManager.GetActiveScene().name == "LobbyScene"))
+            if (GameOverWatcher.HasResult || MatchLoading.IsLoading ||
+                (Loading && (IsRelay || SceneManager.GetActiveScene().name == "LobbyScene")))
             {
                 response.Approved = false;
                 response.Reason = GameOverWatcher.HasResult ? "本局已结束" : "地图加载中，请稍后重试";
+                response.Pending = false;
+                return;
+            }
+            if (IsRelay && NetworkManager.Singleton.ConnectedClients.Count >= UosRoomService.Capacity)
+            {
+                response.Approved = false;
+                response.Reason = "房间已满";
                 response.Pending = false;
                 return;
             }
@@ -81,16 +105,23 @@ public class LobbyManager : MonoBehaviour
         NetworkManager.Singleton.OnClientConnectedCallback -= HandleClientConnected;
         NetworkManager.Singleton.OnClientDisconnectCallback -= HandleClientDisconnected;
     }
-    // 服务器开始监听
+    // 服务器启动时调用
     private void HandleServerStarted()
     {
         Debug.Log("[Lobby] 服务器已启动");
-        if (!discovery || !NetworkManager.Singleton.IsHost) return;
+
+        var network = NetworkManager.Singleton;
+
+        if (!discovery || network == null || !network.IsHost)
+            return;
+
+        // 只有局域网房主才启动 UDP 搜房服务
+        if (!(network.NetworkConfig.NetworkTransport is UnityTransport))
+            return;
 
         discovery.StartDiscovery(new RoomInfo
         {
             gamePort = GamePort,
-            // 沿用当前大厅不限制人数的规则。
             maxPlayers = 0
         });
     }
@@ -123,7 +154,59 @@ public class LobbyManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 创建房间
+    /// 准备广域网 Relay 传输组件
+    /// </summary>
+    private RelayTransportNetcode PrepareRelay()
+    {
+        var network = NetworkManager.Singleton;
+
+        // 网络尚未关闭或正在退出时，不允许切换
+        if (!CanConnect(network)) return null;
+
+        // 尝试获取已有的 Relay 组件
+        var relay = network.GetComponent<RelayTransportNetcode>();
+
+        // 第一次使用广域网时才创建
+        if (relay == null)
+        {
+            relay = network.gameObject.AddComponent<RelayTransportNetcode>();
+        }
+
+        // 将 NGO 的传输组件切换到 Relay
+        network.NetworkConfig.NetworkTransport = relay;
+
+        return relay;
+    }
+
+    private void ConfigureHost(NetworkManager network, bool relay)
+    {
+        network.NetworkConfig.ConnectionApproval = true;
+        spawns = new LobbySpawns { IsRelay = relay };
+        network.ConnectionApprovalCallback = spawns.Approve;
+    }
+
+    private void ConnectRelay(NetworkManager network, bool host, string code)
+    {
+        var transport = PrepareRelay();
+        if (!transport) return;
+        RelayError = null;
+        if (discovery) discovery.StopDiscovery();
+        if (host) ConfigureHost(network, true);
+        else network.NetworkConfig.ConnectionApproval = true;
+        if (!network.TryGetComponent(out UosRoomService service))
+            service = network.gameObject.AddComponent<UosRoomService>();
+        Relay = service;
+        service.Connect(network, transport, host, code);
+    }
+
+    public void RelayFailed(string message)
+    {
+        RelayError = message;
+        GameRoot.LeaveRoom(this);
+    }
+
+    /// <summary>
+    /// 创建局域网房间
     /// </summary>
     public void OnCreateRoomClick()
     {
@@ -132,8 +215,12 @@ public class LobbyManager : MonoBehaviour
 
         // 为空说明场景没有 NetworkManager；
         // IsListening 为 true 说明已经在当 Host 或正在连接，不要重复启动
-        if (GameRoot.IsLeaving || networkManager == null || networkManager.IsListening)
+        if (!CanConnect(networkManager)) return;
+        if (UseRelay)
+        {
+            ConnectRelay(networkManager, true, null);
             return;
+        }
 
         // UnityTransport 和 NetworkManager 在同一个物体上
         UnityTransport transport = networkManager.GetComponent<UnityTransport>();
@@ -143,24 +230,29 @@ public class LobbyManager : MonoBehaviour
             return;
         }
 
+        // 明确切换到局域网传输组件
+        networkManager.NetworkConfig.NetworkTransport = transport;
+
+        // 恢复原本的连接重试次数
+        transport.MaxConnectAttempts = 60;
+
         // 第一个参数：房主自己的本地客户端回连本机的地址
         // 第二个参数：端口，和项目里一直使用的 7777 对应
         // 第三个参数：服务器实际监听的地址。
         // 写 0.0.0.0 表示监听本机所有网卡，局域网其他电脑才能连进来
+        // 配置局域网监听地址和端口
         transport.SetConnectionData("127.0.0.1", GamePort, "0.0.0.0");
 
         // StartHost() 会把本机同时启动为“服务器 + 本地客户端”
         // 返回 false 说明启动失败，比如 7777 端口已经被占用
-        networkManager.NetworkConfig.ConnectionApproval = true;
-        spawns = new LobbySpawns();
-        networkManager.ConnectionApprovalCallback = spawns.Approve;
+        ConfigureHost(networkManager, false);
         if (!networkManager.StartHost())
         {
             Debug.LogError("[Lobby] 创建房间失败：StartHost 返回 false");
         }
     }
     /// <summary>
-    /// 加入房间
+    /// 加入局域网房间
     /// </summary>
     public void OnJoinRoomClick()
     {
@@ -168,8 +260,7 @@ public class LobbyManager : MonoBehaviour
         NetworkManager networkManager = NetworkManager.Singleton;
 
         // 为空，或已经在监听/连接中，就不重复启动客户端
-        if (GameRoot.IsLeaving || networkManager == null || networkManager.IsListening)
-            return;
+        if (!CanConnect(networkManager)) return;
 
         // Inspector 里没有绑定输入框，访问 text 会报空引用
         if (addressInput == null)
@@ -180,10 +271,15 @@ public class LobbyManager : MonoBehaviour
 
         // 读取输入并去掉首尾空格，比如 " 127.0.0.1 "
         string ipText = addressInput.text.Trim();
+        if (UseRelay)
+        {
+            if (UosRoomService.ValidCode(ipText)) ConnectRelay(networkManager, false, ipText);
+            return;
+        }
 
         // IPAddress.TryParse 返回 true 说明格式合法
         // 返回 false 就直接退出，不调用 StartClient
-        if (!IPAddress.TryParse(ipText, out IPAddress ipAddress))
+        if (!TryParseAddress(ipText, out IPAddress ipAddress))
         {
             Debug.LogWarning("[Lobby] IP 格式不正确：" + ipText);
             return;
@@ -192,6 +288,15 @@ public class LobbyManager : MonoBehaviour
         JoinEndpoint(ipAddress, GamePort);
     }
 
+    // IPAddress.TryParse 也接受单个整数、简写和八进制 IPv4。手动输入只接受完整地址。
+    public static bool TryParseAddress(string value, out IPAddress address)
+    {
+        if (!IPAddress.TryParse(value, out address)) return false;
+        return address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ||
+               address.ToString() == value;
+    }
+
+    // UDP广播搜索到房间后，从房间列表加入
     public bool JoinLanRoom(RoomInfo room)
     {
         if (room == null || !room.canJoin || room.isPlaying ||
@@ -200,12 +305,11 @@ public class LobbyManager : MonoBehaviour
 
         return JoinEndpoint(ip, (ushort)room.gamePort);
     }
-
+    // 实际发起局域网连接
     private bool JoinEndpoint(IPAddress ipAddress, ushort port)
     {
         var networkManager = NetworkManager.Singleton;
-        if (GameRoot.IsLeaving || networkManager == null || networkManager.IsListening)
-            return false;
+        if (UseRelay || !CanConnect(networkManager)) return false;
 
         // 取得设置地址用的 UnityTransport
         UnityTransport transport = networkManager.GetComponent<UnityTransport>();
@@ -215,8 +319,11 @@ public class LobbyManager : MonoBehaviour
             return false;
         }
 
+        // 明确切换到局域网传输组件
+        networkManager.NetworkConfig.NetworkTransport = transport;
         // 客户端只需要设置“要连哪个房主、哪个端口”
         // 7777 必须和房主监听时使用的端口一致
+        // 设置目标房主的 IP 和端口
         transport.SetConnectionData(ipAddress.ToString(), port);
 
         // 调试用：连接失败时约 5 秒结束尝试，而不是默认的约 60 秒
@@ -244,7 +351,7 @@ public class LobbyManager : MonoBehaviour
         // 客户端调用这个 public 方法也不会自己加载场景。
         if (GameRoot.IsLeaving || networkManager == null || !networkManager.IsHost)
             return;
-        if (IsStarting) return;
+        if (IsStarting || (UseRelay && (!Relay || !Relay.Joined))) return;
         var result = networkManager.SceneManager.LoadScene(MatchLoading.SceneName, LoadSceneMode.Single);
         spawns.Loading = result == SceneEventProgressStatus.Started;
         if (spawns.Loading && discovery) discovery.StopDiscovery();
@@ -259,7 +366,7 @@ public class LobbyManager : MonoBehaviour
         if (discovery) discovery.StopDiscovery();
         GameRoot.LeaveRoom(this);
     }
-
+    // 回到主菜单
     public void OnBackToMenu()
     {
         if (discovery) discovery.StopDiscovery();

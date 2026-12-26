@@ -75,6 +75,11 @@ public class GameRoot : MonoBehaviour
             if (Panels.Top.AllowEscapeClose) Panels.Pop();
             return;
         }
+        if (SceneManager.GetActiveScene().name == "LobbyScene")
+        {
+            var lobby = FindObjectOfType<LobbyView>();
+            if (lobby && lobby.TryGoBack()) return;
+        }
         //打开设置面板
         Panels.Push(new SettingsPanel());
 
@@ -158,6 +163,8 @@ public class GameRoot : MonoBehaviour
             var network = NetworkManager.Singleton;
             if (network != null)
             {
+                var relay = network.GetComponent<UosRoomService>();
+                if (relay) relay.BeginLeave();
                 // 未开房时只需销毁管理器。连接中、已连接或作为房主时先正常关闭。
                 if (!network.ShutdownInProgress && (network.IsClient || network.IsServer))
                     network.Shutdown();
@@ -175,6 +182,9 @@ public class GameRoot : MonoBehaviour
                     }
                     yield return null;
                 }
+
+                // NGO 先结束连接，再让房主回收本次云房间。
+                if (relay) yield return relay.CloseOwnedRoom();
 
                 // 正常离房只结束本局，保留大厅、输入的 IP 和可复用的网络管理器。
                 if (stayInLobby && network != null && !network.ShutdownInProgress &&

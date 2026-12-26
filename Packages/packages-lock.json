@@ -1,5 +1,31 @@
 {
   "dependencies": {
+    "cn.unity.uos.launcher": {
+      "version": "https://cnb.cool/unity/uos/UOSLauncher.git",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.nuget.newtonsoft-json": "3.2.1"
+      },
+      "hash": "76a5a7e54c24e8f428e43b5071892f60260beea2"
+    },
+    "cn.unity.uos.sync.relay": {
+      "version": "https://cnb.cool/unity/uos/SyncRelaySDK.git",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.transport": "1.3.3",
+        "com.unity.nuget.newtonsoft-json": "3.2.1"
+      },
+      "hash": "e317a9d0a8818e4c8a69ddedc0482681d03224d9"
+    },
+    "cn.unity.uos.transport.kcp2k": {
+      "version": "https://cnb.cool/unity/uos/Transport.git?path=/kcp2k",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "18ae577bf9256560da8592fefd2693c553d50e04"
+    },
     "com.coplaydev.unity-mcp": {
       "version": "https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#main",
       "depth": 0,

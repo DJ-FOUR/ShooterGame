@@ -3,11 +3,11 @@ using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>房间内的玩家名单。复用大厅名牌样式，超过三人时可滚动查看。</summary>
+/// <summary>房间内的玩家名单。复用大厅名牌样式，四人同屏，更多成员可滚动查看。</summary>
 internal sealed class LobbyRoster
 {
-    private const int RowHeight = 68;
-    private const int VisibleRows = 3;
+    private const int RowHeight = 52;
+    private const int VisibleRows = 4;
     private readonly List<PlayerNameplate> members = new();
     private readonly List<Row> rows = new();
     private readonly ScrollRect scroll;
@@ -87,20 +87,17 @@ internal sealed class LobbyRoster
 
     private Row CreateRow(int index)
     {
-        var root = Rect("Member" + index, scroll.content, 0, -(index + .5f) * RowHeight, 468, 62);
+        var root = Rect("Member" + index, scroll.content, 0, -(index + .5f) * RowHeight, 452, 48);
         root.anchorMin = root.anchorMax = new Vector2(.5f, 1);
         root.gameObject.AddComponent<Image>().sprite = plate;
-        var self = Label("Self", root, 189, 58, 25);
+        var self = Label("Self", root, 183, 58, 22);
         self.text = "我";
         self.color = new Color32(108, 242, 216, 255);
-        var outline = self.gameObject.AddComponent<Outline>();
-        outline.effectColor = self.color;
-        outline.effectDistance = new Vector2(.6f, .6f);
         return new Row
         {
             Root = root,
-            Role = Label("Role", root, -177, 86, 26),
-            Name = Label("DisplayId", root, 9, 282, 32),
+            Role = Label("Role", root, -177, 86, 23),
+            Name = Label("DisplayId", root, 9, 282, 26),
             Self = self
         };
     }
@@ -109,8 +106,8 @@ internal sealed class LobbyRoster
     {
         var label = Object.Instantiate(template, parent);
         label.name = name;
-        label.rectTransform.anchoredPosition = new Vector2(x, -3);
-        label.rectTransform.sizeDelta = new Vector2(width, 54);
+        label.rectTransform.anchoredPosition = new Vector2(x, 1);
+        label.rectTransform.sizeDelta = new Vector2(width, 46);
         label.supportRichText = false;
         label.raycastTarget = false;
         label.resizeTextForBestFit = true;

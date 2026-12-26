@@ -206,9 +206,9 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: e5b81bf9a50032d43970d3fdacff747b, type: 3}
+    m_Font: {fileID: 12800000, guid: 210d1a27269246bc81a00b3d130a3d48, type: 3}
     m_FontSize: 22
-    m_FontStyle: 1
+    m_FontStyle: 0
     m_BestFit: 1
     m_MinSize: 14
     m_MaxSize: 22
@@ -360,9 +360,9 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: e5b81bf9a50032d43970d3fdacff747b, type: 3}
+    m_Font: {fileID: 12800000, guid: 210d1a27269246bc81a00b3d130a3d48, type: 3}
     m_FontSize: 22
-    m_FontStyle: 1
+    m_FontStyle: 0
     m_BestFit: 1
     m_MinSize: 14
     m_MaxSize: 22
@@ -439,9 +439,9 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: e5b81bf9a50032d43970d3fdacff747b, type: 3}
+    m_Font: {fileID: 12800000, guid: 210d1a27269246bc81a00b3d130a3d48, type: 3}
     m_FontSize: 32
-    m_FontStyle: 1
+    m_FontStyle: 0
     m_BestFit: 1
     m_MinSize: 14
     m_MaxSize: 32
@@ -837,9 +837,9 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: e5b81bf9a50032d43970d3fdacff747b, type: 3}
+    m_Font: {fileID: 12800000, guid: 210d1a27269246bc81a00b3d130a3d48, type: 3}
     m_FontSize: 22
-    m_FontStyle: 1
+    m_FontStyle: 0
     m_BestFit: 1
     m_MinSize: 14
     m_MaxSize: 22
@@ -991,7 +991,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: e5b81bf9a50032d43970d3fdacff747b, type: 3}
+    m_Font: {fileID: 12800000, guid: 210d1a27269246bc81a00b3d130a3d48, type: 3}
     m_FontSize: 19
     m_FontStyle: 0
     m_BestFit: 1
@@ -1070,7 +1070,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: e5b81bf9a50032d43970d3fdacff747b, type: 3}
+    m_Font: {fileID: 12800000, guid: 210d1a27269246bc81a00b3d130a3d48, type: 3}
     m_FontSize: 20
     m_FontStyle: 0
     m_BestFit: 1
@@ -1485,9 +1485,9 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: e5b81bf9a50032d43970d3fdacff747b, type: 3}
+    m_Font: {fileID: 12800000, guid: 210d1a27269246bc81a00b3d130a3d48, type: 3}
     m_FontSize: 26
-    m_FontStyle: 1
+    m_FontStyle: 0
     m_BestFit: 1
     m_MinSize: 14
     m_MaxSize: 26
