@@ -2955,6 +2955,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1987692700}
   - component: {fileID: 1987692699}
+  - component: {fileID: 1987692701}
   m_Layer: 0
   m_Name: BackgroundMusic
   m_TagString: Untagged
@@ -2972,9 +2973,9 @@ AudioSource:
   m_Enabled: 1
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 24300000, guid: 5b84db49d40ea449aa4f3e3bd229ab5b, type: 2}
-  m_audioClip: {fileID: 8300000, guid: 4fff99673a41e24439d527ad0bd6b569, type: 3}
+  m_audioClip: {fileID: 8300000, guid: 594b4dde67d3599688e982378c9f05d7, type: 3}
   m_PlayOnAwake: 1
-  m_Volume: 0.1
+  m_Volume: 1
   m_Pitch: 1
   Loop: 1
   Mute: 0
@@ -3073,6 +3074,61 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1987692701
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1987692698}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c3e259d3b89d5afbad3a0254aa4ef867, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  game: {fileID: 742853203}
+  view: {fileID: 963194230}
+  effects: {fileID: 24300002, guid: 5b84db49d40ea449aa4f3e3bd229ab5b, type: 2}
+  darts:
+  - {fileID: 8300000, guid: 10299ab41e03514f8587a3d5c2f0b0c6, type: 3}
+  - {fileID: 8300000, guid: 0d75786c335951d18e79ec204db3753e, type: 3}
+  - {fileID: 8300000, guid: 7a96658ce49e553db9169c782d94a9af, type: 3}
+  - {fileID: 8300000, guid: 25f745d2d8a75e6d94c02b04631e6338, type: 3}
+  slippers:
+  - {fileID: 8300000, guid: 2470e3521fcd5a1d9b01aaf678ead36c, type: 3}
+  - {fileID: 8300000, guid: f26a1f7df4d15a209714293067bc4bba, type: 3}
+  - {fileID: 8300000, guid: 7cfda09c39c1544886ab0d6b6e046724, type: 3}
+  - {fileID: 8300000, guid: 3bcc279e83435ae6aa6bac2f591af7b5, type: 3}
+  - {fileID: 8300000, guid: 3e4bc2b4c3e351ca9e61d6a222c81700, type: 3}
+  - {fileID: 8300000, guid: 720499f093f955208f14bcb22847393e, type: 3}
+  blocks:
+  - {fileID: 8300000, guid: 8d37e617991356099488048cbfd97884, type: 3}
+  - {fileID: 8300000, guid: 2be5d408f83555b3897b960d225ebb1b, type: 3}
+  - {fileID: 8300000, guid: 6910536837a45807a532fac0d6960df1, type: 3}
+  bricks:
+  - {fileID: 8300000, guid: 7094b06077d85a8683ca2b0c46efd7f6, type: 3}
+  - {fileID: 8300000, guid: e2fda5ff80ac5a13beba05ea6d718421, type: 3}
+  - {fileID: 8300000, guid: 7091befed9d355af81b1c6fe0e6b4b71, type: 3}
+  - {fileID: 8300000, guid: dbf4ff72456f51e2b9cdcd08c666a337, type: 3}
+  tin:
+  - {fileID: 8300000, guid: cba4060dbca359d99551e82337bff170, type: 3}
+  - {fileID: 8300000, guid: a65798ea43125c0eb8585a8f908e737b, type: 3}
+  - {fileID: 8300000, guid: a5bd87002bcf5d6cb000d549bbf65de7, type: 3}
+  snarls:
+  - {fileID: 8300000, guid: b16220361fa45006a88c5f24a7d332ad, type: 3}
+  - {fileID: 8300000, guid: 59c0e664b5a5549ea387a224b70b0bd4, type: 3}
+  - {fileID: 8300000, guid: 59194cd266385a29aa890072b497d71a, type: 3}
+  - {fileID: 8300000, guid: 7522b145eff053b3a693109560c45ad6, type: 3}
+  dive: {fileID: 8300000, guid: abadc0f9ba435e1c900f109053389f24, type: 3}
+  rise: {fileID: 8300000, guid: efcccbf1344e5430b54441976f73224d, type: 3}
+  ratchet: {fileID: 8300000, guid: 2a31ebd8571d503c9e58ef8656eb20fc, type: 3}
+  chime: {fileID: 8300000, guid: cbc35bf18dbc5a7e9cd7ddb6e2d9e760, type: 3}
+  windUp: {fileID: 8300000, guid: 9fc9064acd6f54c8b30c2913861dffc5, type: 3}
+  pulse: {fileID: 8300000, guid: cb5d5078894c51d9845c096c95dc8d0b, type: 3}
+  won: {fileID: 8300000, guid: 800d54913c545645bb6b959a126dfbb3, type: 3}
+  lost: {fileID: 8300000, guid: 03bb3e40afb35863b2f483d3ca56dacc, type: 3}
+  hit: {fileID: 8300000, guid: 7a4f4e20745c4b5dbb3f8e9617e60b6a, type: 3}
+  critical: {fileID: 8300000, guid: 287b9709414b4941bfc885dd863c52d9, type: 3}
 --- !u!1 &2005074251
 GameObject:
   m_ObjectHideFlags: 0

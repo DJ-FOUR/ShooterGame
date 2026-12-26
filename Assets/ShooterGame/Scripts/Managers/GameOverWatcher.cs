@@ -172,6 +172,7 @@ public class GameOverWatcher : NetworkBehaviour
         if (HasResult || GameRoot.IsLeaving) return;
         finished = true;
         ended = this;
+        ToyRoomSound.Current?.Result(victory);
         if (GameRoot.Instance != null) GameRoot.Panels?.PopAll();
         // 单机保留原有结算逻辑
         StartCoroutine(ShowPanelAfterDelay(new GameOverPanel(victory, MyPlayerScores.Scores, results)));

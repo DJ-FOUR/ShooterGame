@@ -425,6 +425,7 @@ GameObject:
   - component: {fileID: 6800930268695296988}
   - component: {fileID: 5813854907796658043}
   - component: {fileID: 1927670068187396905}
+  - component: {fileID: 5727935398698917634}
   m_Layer: 0
   m_Name: Join
   m_TagString: Untagged
@@ -534,3 +535,21 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &5727935398698917634
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7580666874485140025}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cc36a4717ce4f354f9eab7db1f5a880b, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  hoverScale: 1.04
+  smoothSpeed: 22
+  pressScale: 0.95
+  focusSound: {fileID: 8300000, guid: 78ff4e484a3411b47ace5aa5e34033db, type: 3}
+  pressSound: {fileID: 8300000, guid: 5347286ff67219944a07fa29252ff0fc, type: 3}
+  output: {fileID: 24300002, guid: 5b84db49d40ea449aa4f3e3bd229ab5b, type: 2}

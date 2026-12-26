@@ -260,6 +260,7 @@ public class FirstPersonShooting : MonoBehaviour
             else
             {
                 // 墙体/道具没有自带特效，这里生成
+                ToyRoomSound.Current?.Impact(hit);
                 SpawnHitEffect(hit);
 
                 // 推动场景道具
@@ -316,7 +317,8 @@ public class FirstPersonShooting : MonoBehaviour
 
         if (muzzleLight != null) muzzleLight.enabled = true;
 
-        if (gunAudio != null && gunAudio.clip != null) gunAudio.Play();
+        if (ToyRoomSound.Current) ToyRoomSound.Current.Shoot(transform.position, false);
+        else if (gunAudio != null && gunAudio.clip != null) gunAudio.Play();
 
         flashTimer = flashDuration;
     }

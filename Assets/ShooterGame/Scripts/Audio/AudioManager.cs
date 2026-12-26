@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 using UnityEngine.Audio;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Service：把 0~1 的线性值翻译成 dB 写进 Mixer。
@@ -31,11 +32,31 @@ public class AudioManager : MonoBehaviour
 
         // 建立唯一一条“数据变了 → 声音变”的通道
         Settings.Changed += Apply;
-        ApplyAll();
+        menuMusic = GetComponent<AudioSource>();
+        SceneManager.sceneLoaded += UpdateMusic;
+    }
+
+    private AudioSource menuMusic;
+
+    private void Start()
+    {
+        // 在混音器初始化完成后应用玩家保存的音量。
+        if (Instance == this) ApplyAll();
+    }
+
+    private void UpdateMusic(Scene scene, LoadSceneMode mode)
+    {
+        if (!menuMusic) return;
+        if (scene.name == "StartScene" || scene.name == "LobbyScene")
+        {
+            if (!menuMusic.isPlaying) menuMusic.Play();
+        }
+        else if (menuMusic.isPlaying) menuMusic.Stop();
     }
 
     private void OnDestroy()
     {
+        SceneManager.sceneLoaded -= UpdateMusic;
         if (Instance == this && Settings != null) Settings.Changed -= Apply;
     }
 

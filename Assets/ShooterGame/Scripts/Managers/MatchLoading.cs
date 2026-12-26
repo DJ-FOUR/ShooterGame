@@ -209,6 +209,7 @@ public sealed class MatchLoading : MonoBehaviour
         float remaining = (float)(playAt - now);
         // 服务器额外留了 0.25 秒传输消息。剩余时间超过 3 秒时继续显示加载面板。
         if (remaining > CountdownSeconds) return;
+        ToyRoomSound.Current?.Countdown(remaining);
         if (loadingView.activeSelf)
         {
             loadingView.SetActive(false);

@@ -111,6 +111,7 @@ public class MyPlayerShooting : MonoBehaviour
             }
             else
             {
+                ToyRoomSound.Current?.Impact(shootHit);
                 //推动场景道具
                 Rigidbody propRb = shootHit.collider.attachedRigidbody;
                 if (propRb != null && !propRb.isKinematic)
@@ -140,9 +141,10 @@ public class MyPlayerShooting : MonoBehaviour
         gunLight.enabled = false;
         gunLine.enabled = false;
     }
-    void PlayShootEffects()
+    void PlayShootEffects(bool remote = false)
     {
-        gunAudio.Play();
+        if (ToyRoomSound.Current) ToyRoomSound.Current.Shoot(transform.position, remote);
+        else if (gunAudio != null) gunAudio.Play();
         StartCoroutine(GunFlash());
         gunParticle.Play();
     }
@@ -155,7 +157,7 @@ public class MyPlayerShooting : MonoBehaviour
         gunLine.SetPosition(1, end);
 
         // 播放枪声、枪口闪光和粒子特效
-        PlayShootEffects();
+        PlayShootEffects(true);
     }
     // 由服务器检测命中并计算伤害
     public void ApplyServerDamage(Vector3 start, Vector3 end)

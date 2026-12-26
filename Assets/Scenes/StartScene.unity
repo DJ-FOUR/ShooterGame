@@ -1319,6 +1319,7 @@ GameObject:
   - component: {fileID: 1814349334}
   - component: {fileID: 1814349333}
   - component: {fileID: 1814349335}
+  - component: {fileID: 2038084120}
   m_Layer: 0
   m_Name: GameRoot
   m_TagString: Untagged
@@ -1837,7 +1838,6 @@ GameObject:
   m_Component:
   - component: {fileID: 2038084119}
   - component: {fileID: 2038084121}
-  - component: {fileID: 2038084120}
   m_Layer: 0
   m_Name: StartUIManager
   m_TagString: Untagged
@@ -1866,13 +1866,13 @@ AudioSource:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2038084118}
+  m_GameObject: {fileID: 1814349332}
   m_Enabled: 1
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 24300000, guid: 5b84db49d40ea449aa4f3e3bd229ab5b, type: 2}
-  m_audioClip: {fileID: 8300000, guid: 2fc521ad6dd8dd543ad134832ee31b85, type: 3}
-  m_PlayOnAwake: 1
-  m_Volume: 0.581
+  m_audioClip: {fileID: 8300000, guid: e6f2d3c588b555e2910468736e0214a1, type: 3}
+  m_PlayOnAwake: 0
+  m_Volume: 1
   m_Pitch: 1
   Loop: 1
   Mute: 0

@@ -296,6 +296,7 @@ public class ViewModeController : MonoBehaviour
         // 死了就锁死在俯视，不让再切回第一人称
         if (IsPlayerDead()) return;
 
+        ToyRoomSound.Current?.ChangeView(CurrentMode == ViewMode.TopDown, transitionDuration);
         if (CurrentMode == ViewMode.TopDown)
             StartCoroutine(TransitionToFirstPerson());
         else

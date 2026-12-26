@@ -118,6 +118,7 @@ public class MyPlayerHealth : NetworkBehaviour
         //声音
         if (playerAudio != null)
         {
+            playerAudio.volume = !IsSpawned || IsOwner ? .86f : .35f;
             playerAudio.clip = PlayerDeathClip;
             playerAudio.Play();
         }
@@ -191,8 +192,9 @@ public class MyPlayerHealth : NetworkBehaviour
                 IsPlayerDead = true;
                 Death();
             }
-            else if (newHealth > 0f && playerAudio != null)
+            else if (newHealth > 0f && playerAudio != null && !GameOverWatcher.HasResult)
             {
+                playerAudio.volume = !IsSpawned || IsOwner ? 1f : .4f;
                 playerAudio.Play();
             }
         }

@@ -10,6 +10,9 @@ public class MyEnemyHealth : NetworkBehaviour
     public EnemyConfig config;
 
     public AudioClip DeathClip;
+    [SerializeField, Range(0f, 1f)] private float deathVolume = 1f;
+    private float hurtVolume;
+    private bool playedApproach;
     public ParticleSystem deathParticle;
 
     private AudioSource enemyAudioSource;
@@ -39,6 +42,7 @@ public class MyEnemyHealth : NetworkBehaviour
     void Awake()
     {
         enemyAudioSource = GetComponent<AudioSource>();
+        hurtVolume = enemyAudioSource.volume;
         enemyParticles = GetComponentInChildren<ParticleSystem>();
         body = GetComponentInChildren<SkinnedMeshRenderer>();
         originalEmission = body.material.GetColor("_EmissionColor");
@@ -68,6 +72,9 @@ public class MyEnemyHealth : NetworkBehaviour
     // Update is called once per frame
     void Update()
     {
+        if (!IsDead && !playedApproach && Time.timeScale > 0f && ToyRoomSound.Current)
+            playedApproach = ToyRoomSound.Current.Approach(transform.position);
+
         if (IsSinking)
         {
             transform.Translate(-transform.up * Time.deltaTime);
@@ -113,7 +120,7 @@ public class MyEnemyHealth : NetworkBehaviour
         GameEvents.RaiseDamageDealt(hitPoint + Vector3.up * 0.6f, amount, isCrit);
 
         // 播放受击音效
-        enemyAudioSource.Play();
+        PlayVoice(false, isCrit);
 
         // 播放粒子特效
         enemyParticles.transform.position = hitPoint;
@@ -122,6 +129,14 @@ public class MyEnemyHealth : NetworkBehaviour
         // 受击闪烁
         StartCoroutine(HitFlash());
     }
+    private void PlayVoice(bool death, bool crit = false)
+    {
+        if (death) enemyAudioSource.clip = DeathClip;
+        float volume = death ? deathVolume : hurtVolume;
+        if (ToyRoomSound.Current) ToyRoomSound.Current.EnemyVoice(enemyAudioSource, volume, death, crit);
+        else enemyAudioSource.Play();
+    }
+
     // 敌人死亡
     private void Death(MyPlayerScores killer)
     {
@@ -137,8 +152,7 @@ public class MyEnemyHealth : NetworkBehaviour
         //播放敌人死亡动画
         enemyAnimator.SetTrigger("Death");
         //播放敌人死亡音效
-        enemyAudioSource.clip = DeathClip;
-        enemyAudioSource.Play();
+        PlayVoice(true);
         //播放死亡粒子特效
         deathParticle.Play();
         //得分来自数据表
@@ -206,8 +220,7 @@ public class MyEnemyHealth : NetworkBehaviour
         GetComponent<Rigidbody>().isKinematic = true;
 
         // 播放死亡音效
-        enemyAudioSource.clip = DeathClip;
-        enemyAudioSource.Play();
+        PlayVoice(true);
 
         // 播放死亡粒子特效
         deathParticle.Play();

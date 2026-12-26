@@ -71,6 +71,14 @@ desktop.ini
 *.swp
 *~
 
+# UOS Launcher 本地应用配置和生成的加密资源
+/Assets/Resources/UOSSettings.asset
+/Assets/Resources/UOSSettings.asset.meta
+/Assets/Editor/UOSEnvironments.asset
+/Assets/Editor/UOSEnvironments.asset.meta
+/Assets/UOSLauncherEncrypt/
+/Assets/UOSLauncherEncrypt.meta
+
 # ---------- 注意 ----------
 # .vsconfig 有意不忽略：它记录团队需要的 VS 组件，建议提交。
 # Assets/StreamingAssets/、Assets/Resources/ 属正常资源目录，不要忽略。

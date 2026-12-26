@@ -172,7 +172,7 @@ AudioSource:
   OutputAudioMixerGroup: {fileID: 24300002, guid: 5b84db49d40ea449aa4f3e3bd229ab5b, type: 2}
   m_audioClip: {fileID: 8300000, guid: 1d4840678e677424b8921716c72397ea, type: 3}
   m_PlayOnAwake: 0
-  m_Volume: 1
+  m_Volume: 0.39
   m_Pitch: 1
   Loop: 0
   Mute: 0
@@ -307,6 +307,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   config: {fileID: 11400000, guid: a7c45ad468a8b3f4cb91aebd9fad458e, type: 2}
+  deathVolume: 0.24
   DeathClip: {fileID: 8300000, guid: 62366b8d2c37a49dca550841c741317f, type: 3}
   deathParticle: {fileID: 19800000}
 --- !u!114 &6975761116280326832
