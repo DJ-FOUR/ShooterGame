@@ -22,6 +22,8 @@ public class GameManager : MonoBehaviour
     // 联机：晚绑定完成后指向 LocalClient.PlayerObject。
     // 它同时也充当“是否已经绑定”的标记。
     private GameObject localPlayer;
+    private PlayerConfig soloConfig; // 本局独立副本，不改动共享资源
+    private WeaponConfig soloWeapon;
 
     /// <summary>
     /// 当前已经绑定到本地的玩家：单机是自建玩家，联机是 LocalClient.PlayerObject。
@@ -56,7 +58,22 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        var player = Instantiate(playerPrefab, position, Origin.rotation);
+        // 移动、生命和两种射击都会在 Awake 缓存数值。先在未激活的父节点下装配，再移到场景根节点。
+        var staging = new GameObject("SoloPlayerSetup");
+        staging.SetActive(false);
+        var player = Instantiate(playerPrefab, position, Origin.rotation, staging.transform);
+        var health = player.GetComponent<MyPlayerHealth>();
+        var gun = player.GetComponentInChildren<MyPlayerShooting>(true);
+        if (health && health.config && gun && gun.weapon)
+        {
+            soloConfig = Instantiate(health.config);
+            soloWeapon = Instantiate(gun.weapon);
+            TalentPanel.ApplySaved(soloConfig, soloWeapon);
+            health.config = soloConfig;
+            gun.weapon = soloWeapon; // 第一人称也会从这个组件取武器配置
+        }
+        player.transform.SetParent(null, true);
+        Destroy(staging);
         player.name = "Player";
         // 单机没有网络生成回调，直接应用本地存档。
         WardrobeProfile.ApplyOutfit(player, WardrobeProfile.SavedColor);
@@ -65,6 +82,12 @@ public class GameManager : MonoBehaviour
             player.SetActive(false);
             Debug.LogError("[GameManager] 单机绑定失败，已停用玩家", this);
         }
+    }
+
+    private void OnDestroy()
+    {
+        if (soloConfig) Destroy(soloConfig);
+        if (soloWeapon) Destroy(soloWeapon);
     }
 
     private void Update()
@@ -96,7 +119,7 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        if (!setup.HasStartPosition) return;
+        if (!setup.HasStartPosition || !setup.TalentsReady) return;
 
         if (!setup.ApplyStartPosition(Origin.rotation) || !TryBindLocalPlayer(obj.gameObject))
         {

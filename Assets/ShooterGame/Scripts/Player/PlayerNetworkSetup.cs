@@ -17,6 +17,60 @@ public class PlayerNetworkSetup : NetworkBehaviour
     private MyPlayerHealth health;
     private int aimLayer;
 
+    // 每个玩家对象只接受一次加点。只有房主能发布最终属性，后来加入的玩家也能读到。
+    private readonly NetworkVariable<TalentPanel.Values> talents = new();
+    private PlayerConfig runtimePlayer;
+    private WeaponConfig runtimeWeapon;
+    private float nextServerShot;
+    public bool TalentsReady => runtimePlayer != null;
+
+    [ServerRpc(RequireOwnership = true)]
+    private void SubmitTalentsServerRpc(byte hp, byte speed, byte damage, byte interval, byte immunity)
+    {
+        if (talents.Value.health > 0f) return;
+        int[] levels = { hp, speed, damage, interval, immunity };
+        if (!TalentPanel.IsValid(levels))
+        {
+            Debug.LogWarning($"[Talent] 玩家 {OwnerClientId} 的加点无效，本局使用基础属性");
+            System.Array.Clear(levels, 0, levels.Length);
+        }
+        talents.Value = new TalentPanel.Values(health.Config, thirdPersonShooting.Weapon, levels);
+    }
+
+    private void OnTalentsChanged(TalentPanel.Values previous, TalentPanel.Values current)
+    {
+        if (TalentsReady || current.health <= 0f) return;
+        runtimePlayer = Instantiate(health.Config);
+        runtimeWeapon = Instantiate(thirdPersonShooting.Weapon);
+        TalentPanel.Apply(runtimePlayer, runtimeWeapon, current);
+
+        // 网络生成晚于 Awake，必须同时刷新两个视角的缓存和属性面板读取的配置。
+        health.ApplyNetworkConfig(runtimePlayer);
+        thirdPersonMovement.ApplyMoveSpeed(runtimePlayer.moveSpeed);
+        firstPersonMovement.ApplyMoveSpeed(runtimePlayer.moveSpeed);
+        thirdPersonShooting.ApplyWeaponConfig(runtimeWeapon);
+        firstPersonShooting.ApplyWeaponConfig(runtimeWeapon);
+    }
+
+    public override void OnDestroy()
+    {
+        if (runtimePlayer) Destroy(runtimePlayer);
+        if (runtimeWeapon) Destroy(runtimeWeapon);
+        base.OnDestroy();
+    }
+
+    // 两个视角共用该射手的服务器冷却，允许四分之一个间隔的到包抖动。
+    public bool TryConsumeShot()
+    {
+        // 局域网中途加入的玩家没有经过开局倒计时，按出生位置和加载状态判断。
+        if (!IsServer || !TalentsReady || !HasStartPosition || MatchLoading.IsLoading || health.IsPlayerDead) return false;
+        float interval = runtimeWeapon.fireInterval;
+        float now = Time.time;
+        if (now + interval * 0.25f < nextServerShot) return false;
+        nextServerShot = Mathf.Max(now, nextServerShot) + interval;
+        return true;
+    }
+
     // 玩家本人写入睡衣颜色，所有客户端都能读取。透明值表示未设置。
     private readonly NetworkVariable<Color32> outfit = new(
         default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
@@ -49,7 +103,7 @@ public class PlayerNetworkSetup : NetworkBehaviour
     // 客户端告诉服务器，我已经准备好了，服务端执行对应角色准备就绪
     public void ReportReadyServerRpc()
     {
-        if (HasStartPosition && MatchLoading.IsLoading) ReadyOnServer = true;
+        if (TalentsReady && HasStartPosition && MatchLoading.IsLoading) ReadyOnServer = true;
     }
     [ClientRpc]
     // 服务器通知所有玩家，在指定时间开始游戏。客户端执行
@@ -119,10 +173,15 @@ public class PlayerNetworkSetup : NetworkBehaviour
         base.OnNetworkSpawn();
         ReadyOnServer = false;
         nextAimSend = 0f;
+        nextServerShot = 0f;
+        talents.OnValueChanged += OnTalentsChanged;
+        OnTalentsChanged(default, talents.Value);
         // 新加入的客户端直接读取已有颜色，后续换装通过回调刷新。
         outfit.OnValueChanged += OnOutfitChanged;
         if (IsOwner)
         {
+            int[] levels = TalentPanel.Load(out _);
+            SubmitTalentsServerRpc((byte)levels[0], (byte)levels[1], (byte)levels[2], (byte)levels[3], (byte)levels[4]);
             aim.Value = NoAim;
             WardrobeProfile.OutfitSaved += PublishOutfit;
             PublishOutfit();
@@ -143,6 +202,7 @@ public class PlayerNetworkSetup : NetworkBehaviour
     //玩家从网络会话中被移除了
     public override void OnNetworkDespawn()
     {
+        talents.OnValueChanged -= OnTalentsChanged;
         WardrobeProfile.OutfitSaved -= PublishOutfit;
         outfit.OnValueChanged -= OnOutfitChanged;
         pendingFpsHit = null;
@@ -275,6 +335,7 @@ public class PlayerNetworkSetup : NetworkBehaviour
     [ServerRpc]
     public void ShootServerRpc(Vector3 start, Vector3 end)
     {
+        if (!TryConsumeShot()) return;
         // 服务器检测命中并扣血
         thirdPersonShooting.ApplyServerDamage(start, end);
 

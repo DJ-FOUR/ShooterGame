@@ -80,6 +80,17 @@ public class MyPlayerHealth : NetworkBehaviour
         if (PlayerHealthUI != null)
             PlayerHealthUI.text = Mathf.CeilToInt(playerCurrentHealth).ToString();
     }
+    // 联机天赋在大厅锁定。只有服务器初始化满血，后来加入的客户端保留同步到的实际血量。
+    public void ApplyNetworkConfig(PlayerConfig runtimeConfig)
+    {
+        config = runtimeConfig;
+        maxHealth = config.maxHealth;
+        invincibleTime = config.invincibleTime;
+        if (IsServer) networkHealth.Value = maxHealth;
+        if (Slider != null) Slider.maxValue = maxHealth;
+        UpdateHealthUI();
+    }
+
     void Update()
     {
         // 无敌时间倒计时

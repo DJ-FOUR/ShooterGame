@@ -9,6 +9,7 @@ public sealed class WardrobeView : MonoBehaviour
     [SerializeField] private RectTransform selected;
     [SerializeField] private Button save;
     [SerializeField] private Button cancel;
+    [SerializeField] private Button closeButton; // 右上角关闭，和返回一样放弃本次修改
     [SerializeField] private Camera previewCamera;
     [SerializeField] private Renderer outfit;
     [SerializeField] private RectTransform card;
@@ -27,6 +28,7 @@ public sealed class WardrobeView : MonoBehaviour
         displayId.onValueChanged.AddListener(ValidateId);
         save.onClick.AddListener(Save);
         cancel.onClick.AddListener(Close);
+        closeButton.onClick.AddListener(Close);
     }
 
     private void OnEnable()
@@ -51,7 +53,7 @@ public sealed class WardrobeView : MonoBehaviour
     {
         if (!card) return;
         Vector2 size = ((RectTransform)transform).rect.size;
-        card.localScale = Vector3.one * Mathf.Min(1f, size.x / 1200f, size.y / 810f);
+        card.localScale = Vector3.one * Mathf.Min(1f, size.x / (card.sizeDelta.x + 80), size.y / (card.sizeDelta.y + 80));
     }
 
     private void SelectColor(int index)

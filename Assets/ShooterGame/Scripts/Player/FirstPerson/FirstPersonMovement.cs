@@ -34,6 +34,8 @@ public class FirstPersonMovement : MonoBehaviour
     /// <summary>当前移速，供数据面板读取</summary>
     public float CurrentSpeed => speed;
 
+    public void ApplyMoveSpeed(float value) => speed = moveSpeedOverride > 0f ? moveSpeedOverride : value;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();

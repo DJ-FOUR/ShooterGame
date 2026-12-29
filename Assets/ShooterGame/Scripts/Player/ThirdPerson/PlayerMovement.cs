@@ -13,6 +13,8 @@ public class PlayerMovement : MonoBehaviour
     /// <summary>当前移速，供数据面板读取</summary>
     public float CurrentSpeed => speed;
 
+    public void ApplyMoveSpeed(float value) => speed = value;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();     //通过rigidbody组件实现移动和旋转

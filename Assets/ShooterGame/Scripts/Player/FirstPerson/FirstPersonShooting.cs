@@ -79,7 +79,7 @@ public class FirstPersonShooting : MonoBehaviour
     private float propForce = 5f;
 
     private float fireTimer;
-    private float nextServerShot;
+
     private ViewModeController serverView;
     private float flashTimer;
     private int shootMask;
@@ -102,7 +102,7 @@ public class FirstPersonShooting : MonoBehaviour
         networkSetup = GetComponent<PlayerNetworkSetup>();
         thirdPersonShooting = GetComponentInChildren<MyPlayerShooting>(true);
         ResolveWeaponConfig();
-        ApplyWeaponConfig();
+        ApplyWeaponConfig(weapon);
 
         shootMask = LayerMask.GetMask("Shootable");
 
@@ -213,10 +213,7 @@ public class FirstPersonShooting : MonoBehaviour
         if (serverView == null) serverView = FindObjectOfType<ViewModeController>(true);
         if (serverView == null) return false;
 
-        // 允许少量到包抖动，同时按武器射速累计下一次开火时间。
-        float now = Time.time;
-        if (now + fireInterval * 0.25f < nextServerShot) return false;
-        nextServerShot = Mathf.Max(now, nextServerShot) + fireInterval;
+        if (!networkSetup.TryConsumeShot()) return false;
 
         direction.Normalize();
         Vector3 eye = transform.position + Vector3.up * serverView.eyeHeight;
@@ -374,8 +371,9 @@ public class FirstPersonShooting : MonoBehaviour
         if (thirdPersonShooting != null) weapon = thirdPersonShooting.Weapon;
     }
 
-    private void ApplyWeaponConfig()
+    public void ApplyWeaponConfig(WeaponConfig runtimeWeapon)
     {
+        weapon = runtimeWeapon;
         if (weapon == null)
         {
             Debug.LogWarning("[FirstPersonShooting] 没有 WeaponConfig，使用默认射击数值", this);

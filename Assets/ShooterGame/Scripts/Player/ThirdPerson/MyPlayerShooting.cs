@@ -44,6 +44,12 @@ public class MyPlayerShooting : MonoBehaviour
         //获取射线检测的图层
         shootMask = LayerMask.GetMask("Shootable");
 
+        ApplyWeaponConfig(weapon);
+    }
+
+    public void ApplyWeaponConfig(WeaponConfig runtimeWeapon)
+    {
+        weapon = runtimeWeapon;
         // 射击数值来自数据表；没配时用默认值，避免直接报错
         if (weapon != null)
         {

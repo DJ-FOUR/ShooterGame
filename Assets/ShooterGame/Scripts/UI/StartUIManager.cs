@@ -18,6 +18,13 @@ public class StartUIManager : MonoBehaviour
                 GameRoot.Panels.Push(new WardrobePanel(canvas));
         });
 
+        var talent = Instantiate(Resources.Load<GameObject>("Panel/TalentBadge"), canvas.transform).GetComponent<Button>();
+        talent.onClick.AddListener(() =>
+        {
+            if (!switching && !GameRoot.IsAnyPanelOpen)
+                GameRoot.Panels.Push(new MenuPanel(canvas, "Panel/Talent"));
+        });
+
         if (!GameRoot.ShowDisconnectNotice) return;
         GameRoot.ClearDisconnectNotice();
 
