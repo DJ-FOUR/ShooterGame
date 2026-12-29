@@ -1705,7 +1705,7 @@ GameObject:
   - component: {fileID: 2026122003}
   - component: {fileID: 2026122004}
   m_Layer: 5
-  m_Name: Survival Shooter
+  m_Name: GameTitle
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1727,8 +1727,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 340, y: -190}
-  m_SizeDelta: {x: 590, y: 290}
+  m_AnchoredPosition: {x: 504.02805, y: -252.01404}
+  m_SizeDelta: {x: 912.0562, y: 456.0281}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &2026122003
 CanvasRenderer:
@@ -1758,9 +1758,9 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 38234331c5af679418cf8aa7e2d943ef, type: 3}
+  m_Sprite: {fileID: 21300000, guid: b0cc6324523848f0a8ffecca10a14f39, type: 3}
   m_Type: 0
-  m_PreserveAspect: 0
+  m_PreserveAspect: 1
   m_FillCenter: 1
   m_FillMethod: 4
   m_FillAmount: 1

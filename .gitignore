@@ -1,6 +1,6 @@
 # ============================================================
-# ShooterGame — Unity 2022.3 LTS
-# 只忽略可重新生成的缓存、构建产物、IDE 生成文件和本机凭据。
+# ToyRoom — Unity 2022.3 LTS
+# 忽略缓存、构建产物、IDE 生成文件、本机凭据、本地备份和测试截图。
 # Assets/、Packages/、ProjectSettings/ 下的源码、配置及其 .meta 需要提交。
 # ============================================================
 
@@ -13,6 +13,12 @@
 /[Mm]emoryCaptures/
 /[Rr]ecordings/
 /ExportedObj/
+*.log
+
+# ---------- 本地备份和测试截图 ----------
+/_backup/
+/Screenshots/
+/browser-screenshots/
 
 # ---------- 构建产物 ----------
 /[Bb]uild/
@@ -22,8 +28,6 @@
 *.app
 *.ipa
 *.unitypackage
-*.x86
-*.x86_64
 
 # ---------- Unity / IDE 自动生成的解决方案和工程文件 ----------
 # 这些文件由 Unity 重新生成，不手动提交；.vsconfig 仍需提交。
@@ -82,6 +86,14 @@ desktop.ini
 # 其他常见的本机环境变量文件
 .env
 .env.*
+!.env.example
+!.env.template
+
+# Android 签名及本地证书
+*.keystore
+*.jks
+*.p12
+*.pfx
 
 # ---------- UOS 加密实现：必须提交 ----------
 # 项目启用了 UNITY_UOS_SECURITY，缺少以下目录会报：
@@ -93,5 +105,3 @@ desktop.ini
 # ---------- 注意 ----------
 # 不要忽略 Assets/**/*.meta、Packages/manifest.json、Packages/packages-lock.json
 # 和 ProjectSettings/ 下的文件；它们是 Unity 工程正常打开所必需的。
-# 已纳入 Git 的历史截图/备份目录不会被 .gitignore 自动移除；
-# 如需从仓库中删除，请另行使用 git rm --cached。
